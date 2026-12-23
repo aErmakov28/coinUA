@@ -38,7 +38,14 @@ window.NovaPoshta = (function () {
       const q = String(query || '').trim();
       if (q.length < 2) return [];
       const data = await call('getCities', { FindByString: q, Limit: '20', Page: '1' });
-      return data.map((c) => ({ ref: c.Ref, name: c.Description, label: c.Description + (c.AreaDescription && c.AreaDescription !== c.Description && !c.Description.includes('(') ? ', ' + c.AreaDescription + ' обл.' : '') }));
+      // API віддає за абеткою — піднімаємо точний збіг і міста над селами («Оде» → спершу Одеса).
+      const lq = q.toLowerCase();
+      const rank = (c) => (c.Description.toLowerCase() === lq ? 0 : 4)
+        + (c.SettlementTypeDescription === 'місто' ? 0 : 2)
+        + (c.Description.includes('(') ? 1 : 0);
+      return [...data]
+        .sort((a, b) => rank(a) - rank(b) || a.Description.length - b.Description.length)
+        .map((c) => ({ ref: c.Ref, name: c.Description, label: c.Description + (c.AreaDescription && c.AreaDescription !== c.Description && !c.Description.includes('(') ? ', ' + c.AreaDescription + ' обл.' : '') }));
     },
     // ['Відділення №1: вул. …', 'Поштомат №…']
     async warehouses(cityRef, query) {
