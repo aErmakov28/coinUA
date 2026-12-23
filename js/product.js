@@ -146,17 +146,8 @@
         <h1 id="ppTitle">${esc(it.name)}</h1>
         <a href="#reviews" class="pp-rating" id="ppRating" hidden></a>
         <p class="pp-desc">${esc(it.desc)}</p>
-        <dl class="specs">
-          <dt>Матеріал</dt><dd>${esc(metals[it.metal])}</dd>
-          <dt>Період</dt><dd>${esc(period.label)}</dd>
-          <dt>Рік</dt><dd class="mono">${it.year}</dd>
-          <dt>Стан</dt><dd class="mono">${esc(it.grade)}</dd>
-          <dt>Вага / склад</dt><dd>${esc(it.weight)}</dd>
-          <dt>Розмір</dt><dd>${esc(it.diameter)}</dd>
-          <dt>Гурт</dt><dd>${esc(it.edge)}</dd>
-          ${it.series ? `<dt>Серія</dt><dd><a href="${N.seriesUrl(it.series)}">${esc(it.series)}</a></dd>` : ''}
-        </dl>
-        <div class="pd-price">${money(it.price)}</div>
+        ${N.specsHtml(it)}
+        <div class="pd-price-row">${N.priceHtml(it, 'pd-price')}${N.discount(it) ? `<span class="badge sale">−${N.discount(it)}%</span>` : ''}${it.isNew ? '<span class="badge new">Новинка</span>' : ''}</div>
         <div class="${out ? 'stock-no' : 'stock-ok'}">${out ? 'Немає в наявності' : 'В наявності: ' + it.stock + ' шт.'}</div>
         <div class="pd-actions">
           ${out
@@ -167,6 +158,7 @@
           <button type="button" class="btn btn-outline" data-act="fav" aria-pressed="${fav.has(it.id)}">${fav.has(it.id) ? 'В обраному' : 'В обране'}</button>
           <button type="button" class="btn btn-outline" data-act="share" aria-label="Поділитися посиланням"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></button>
         </div>
+        ${out ? '' : '<button type="button" class="link-btn accent quick-buy" data-act="quick">Купити в один клік →</button>'}
         <label class="check"><input type="checkbox" data-act="owned" ${owned.has(it.id) ? 'checked' : ''}> Є в моїй колекції</label>
         <ul class="pp-trust">
           <li><a href="./#authenticity">Перевірено на автентичність</a> — вага, метал, деталі</li>
@@ -325,10 +317,10 @@
       <h2>Схожі предмети</h2>
       <div class="related">${list.map((x) => `
         <a class="related-card" href="${N.productUrl(x.id)}">
-          <span class="related-media">${N.visual(x)}</span>
+          <span class="related-media">${N.visual(x)}${N.badgesHtml(x)}</span>
           <span class="small mono">${esc(x.code)} · ${esc(x.grade)}</span>
           <b>${esc(x.name)}</b>
-          <span class="price">${money(x.price)}</span>
+          <span class="price-wrap">${N.priceHtml(x)}</span>
         </a>`).join('')}
       </div>`;
   }
@@ -349,6 +341,7 @@
       if (act === 'cart') { if (addToCart(it.id)) renderMain(); }
       if (act === 'fav') toggle('fav');
       if (act === 'notify') N.openNotify(it, renderMain);
+      if (act === 'quick') N.openQuickBuy(it, () => { it.stock = Math.max(0, it.stock - 1); renderMain(); });
       if (act === 'share') {
         const data = { title: it.name, text: `${it.name} — ${money(it.price)}`, url };
         try {

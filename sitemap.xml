@@ -39,7 +39,10 @@
   <url><loc>https://aermakov28.github.io/coinUA/product.html?id=m02</loc><priority>0.7</priority></url>
   <url><loc>https://aermakov28.github.io/coinUA/product.html?id=a01</loc><priority>0.7</priority></url>
   <url><loc>https://aermakov28.github.io/coinUA/product.html?id=a02</loc><priority>0.7</priority></url>
+  <url><loc>https://aermakov28.github.io/coinUA/sell.html</loc><priority>0.4</priority></url>
   <url><loc>https://aermakov28.github.io/coinUA/delivery.html</loc><priority>0.4</priority></url>
   <url><loc>https://aermakov28.github.io/coinUA/returns.html</loc><priority>0.4</priority></url>
   <url><loc>https://aermakov28.github.io/coinUA/contacts.html</loc><priority>0.4</priority></url>
+  <url><loc>https://aermakov28.github.io/coinUA/oferta.html</loc><priority>0.4</priority></url>
+  <url><loc>https://aermakov28.github.io/coinUA/privacy.html</loc><priority>0.4</priority></url>
 </urlset>

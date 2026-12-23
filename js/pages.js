@@ -13,9 +13,21 @@
   renderCount();
   window.addEventListener('storage', renderCount);
 
+  const s = (window.NUMIX_CONFIG || {}).shop || {};
+
+  // Юридичні сторінки: дані продавця з config.js; поки їх немає — позначка «шаблон».
+  document.querySelectorAll('[data-shop="company"]').forEach((el) => { if (s.company) el.textContent = s.company; });
+  document.querySelectorAll('[data-legal-draft]').forEach((el) => { el.hidden = !!s.company; });
+  const req = document.getElementById('sellerReq');
+  if (req) {
+    const rows = [['Продавець', s.company], ['Адреса', s.address], ['Телефон', s.phone], ['Пошта', s.email]].filter(([, v]) => v);
+    req.innerHTML = rows.length
+      ? rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')
+      : '<dt>Продавець</dt><dd>[буде заповнено]</dd>';
+  }
+
   const root = document.getElementById('contactsRoot');
   if (!root) return;
-  const s = (window.NUMIX_CONFIG || {}).shop || {};
   const digits = (v) => String(v).replace(/[^\d+]/g, '');
   const cards = [
     s.phone && ['Телефон', `<a href="tel:${esc(digits(s.phone))}">${esc(s.phone)}</a>`],

@@ -13,11 +13,16 @@ const plural = (n, f) => f[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n
 const goods = (n) => `${n} ${plural(n, ['товар', 'товари', 'товарів'])}`;
 
 /* ---------- seed.sql ---------- */
-const q = (v) => (v === undefined || v === null ? 'null' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
-const cols = ['id', 'code', 'cat', 'name', 'metal', 'period', 'year', 'grade', 'price', 'stock', 'weight', 'diameter', 'edge', 'description', 'hue', 'image', 'image_back', 'series', 'sort'];
+const q = (v) => (v === undefined || v === null ? 'null'
+  : typeof v === 'number' || typeof v === 'boolean' ? String(v)
+  : Array.isArray(v) ? `array[${v.map(q).join(', ')}]::text[]`
+  : `'${String(v).replace(/'/g, "''")}'`);
+const cols = ['id', 'code', 'cat', 'name', 'metal', 'period', 'year', 'grade', 'price', 'stock', 'weight', 'diameter', 'edge', 'description', 'hue', 'image', 'image_back', 'series',
+  'denomination', 'mintage', 'fineness', 'pure_weight', 'kit', 'old_price', 'is_new', 'sort'];
 const rows = items.map((it, i) => '  (' + [
   it.id, it.code, it.cat, it.name, it.metal, it.period, it.year, it.grade, it.price, it.stock,
-  it.weight, it.diameter, it.edge, it.desc, it.hue, it.image, it.imageBack, it.series, items.length - i
+  it.weight, it.diameter, it.edge, it.desc, it.hue, it.image, it.imageBack, it.series,
+  it.denomination, it.mintage, it.fineness, it.pureWeight, it.kit || [], it.oldPrice, !!it.isNew, items.length - i
 ].map(q).join(', ') + ')');
 
 writeFileSync(new URL('../supabase/seed.sql', import.meta.url), `-- =========================================================
@@ -36,7 +41,7 @@ const urls = [
   [SITE, '1.0'],
   ...categories.map((c) => [`${SITE}?cat=${c.id}`, '0.8']),
   ...items.map((it) => [`${SITE}product.html?id=${encodeURIComponent(it.id)}`, '0.7']),
-  ...['delivery.html', 'returns.html', 'contacts.html'].map((p) => [SITE + p, '0.4'])
+  ...['sell.html', 'delivery.html', 'returns.html', 'contacts.html', 'oferta.html', 'privacy.html'].map((p) => [SITE + p, '0.4'])
 ];
 const xmlEsc = (s) => s.replace(/&/g, '&amp;');
 writeFileSync(new URL('../sitemap.xml', import.meta.url), `<?xml version="1.0" encoding="UTF-8"?>

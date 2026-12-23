@@ -23,7 +23,14 @@
     ...(r.hue != null ? { hue: r.hue } : {}),
     ...(r.image ? { image: r.image } : {}),
     ...(r.image_back ? { imageBack: r.image_back } : {}),
-    ...(r.series ? { series: r.series } : {})
+    ...(r.series ? { series: r.series } : {}),
+    ...(r.denomination ? { denomination: r.denomination } : {}),
+    ...(r.mintage != null ? { mintage: r.mintage } : {}),
+    ...(r.fineness ? { fineness: r.fineness } : {}),
+    ...(r.pure_weight ? { pureWeight: r.pure_weight } : {}),
+    ...(r.kit && r.kit.length ? { kit: r.kit } : {}),
+    ...(r.old_price != null && r.old_price > r.price ? { oldPrice: r.old_price } : {}),
+    ...(r.is_new ? { isNew: true } : {})
   });
 
   async function load() {

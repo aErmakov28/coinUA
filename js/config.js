@@ -23,6 +23,14 @@ window.NUMIX_CONFIG = {
   // Токен Monobank зберігається в секретах Supabase, а НЕ тут.
   onlinePayments: false,
 
+  // Форма «Продати нам»: увімкніть (true) після розгортання функції supabase/functions/sell-request.
+  // Поки false, форма не надсилає заявки, а пропонує написати нам напряму.
+  sellRequests: false,
+
+  // Cloudflare Turnstile (захист форм від ботів): публічний Site Key з dash.cloudflare.com → Turnstile.
+  // Секретний ключ — лише в секретах Supabase (TURNSTILE_SECRET), не тут.
+  turnstileSiteKey: '',
+
   // Ключ API Нової Пошти — необов’язковий: пошук міст і відділень працює й без нього.
   novaPoshtaKey: '',
 

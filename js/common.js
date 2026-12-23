@@ -223,6 +223,50 @@
       </section>`;
   }
 
+  /* ---------- Ціна, бейджі, характеристики ---------- */
+  const discount = (it) => (it.oldPrice > it.price ? Math.round((1 - it.price / it.oldPrice) * 100) : 0);
+
+  function priceHtml(it, cls = 'price') {
+    const d = discount(it);
+    return d
+      ? `<span class="${cls} is-sale">${money(it.price)}</span> <s class="old-price" aria-label="Стара ціна">${money(it.oldPrice)}</s>`
+      : `<span class="${cls}">${money(it.price)}</span>`;
+  }
+
+  // Бейджі поверх зображення: «Немає», «−15%», «Новинка».
+  function badgesHtml(it) {
+    const b = [];
+    if (it.stock < 1) b.push('<span class="badge out">Немає</span>');
+    if (discount(it)) b.push(`<span class="badge sale">−${discount(it)}%</span>`);
+    if (it.isNew) b.push('<span class="badge new">Новинка</span>');
+    return b.length ? `<span class="badges">${b.join('')}</span>` : '';
+  }
+
+  const fmtInt = (n) => fmt.format(n);
+
+  // Повний список характеристик для картки й сторінки товару (порожні поля пропускаються).
+  function specsHtml(it) {
+    const C = window.CATALOG;
+    const period = C.periods.find((p) => p.id === it.period);
+    const kit = (it.kit || []).map((k) => (C.kit && C.kit[k]) || k);
+    const rows = [
+      ['Номінал', it.denomination && esc(it.denomination)],
+      ['Матеріал', esc(C.metals[it.metal])],
+      ['Проба', it.fineness && `<span class="mono">${esc(it.fineness)}</span>`],
+      ['Вага чистого металу', it.pureWeight && esc(it.pureWeight)],
+      ['Період', period && esc(period.label)],
+      ['Рік', `<span class="mono">${it.year}</span>`],
+      ['Стан', `<span class="mono">${esc(it.grade)}</span>`],
+      ['Тираж', it.mintage && `<span class="mono">${fmtInt(it.mintage)}</span> шт.`],
+      ['Вага / склад', it.weight && it.weight !== '—' && esc(it.weight)],
+      ['Розмір', it.diameter && it.diameter !== '—' && esc(it.diameter)],
+      ['Гурт', it.edge && it.edge !== '—' && esc(it.edge)],
+      ['Серія', it.series && `<a href="${seriesUrl(it.series)}">${esc(it.series)}</a>`],
+      ['Комплектація', kit.length && esc(kit.join(', '))]
+    ].filter(([, v]) => v);
+    return `<dl class="specs">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  }
+
   /* ---------- Рейтинг ---------- */
   function stars(rating, size = 16) {
     const r = Math.max(0, Math.min(5, Number(rating) || 0));
@@ -312,10 +356,81 @@
     form.contact.focus();
   }
 
+  /* ---------- Купити в один клік ---------- */
+  // Лише ім’я й телефон: менеджер сам уточнить доставку й оплату. onDone(order) — після успіху.
+  let quickDialog;
+  function openQuickBuy(it, onDone) {
+    const Auth = window.Auth;
+    if (!quickDialog) {
+      quickDialog = document.createElement('dialog');
+      quickDialog.className = 'dialog dialog-auth';
+      quickDialog.setAttribute('aria-labelledby', 'quickTitle');
+      document.body.appendChild(quickDialog);
+      quickDialog.addEventListener('click', (e) => {
+        if (e.target === quickDialog || e.target.closest('[data-close]')) quickDialog.close();
+      });
+    }
+    const u = Auth && Auth.user;
+    const d = (u && u.data) || {};
+    const phone = d.contactPhone || (u && u.phone ? Auth.formatPhone(u.phone) : '');
+    quickDialog.innerHTML = `
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <h2 id="quickTitle">Купити в один клік</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Закрити">✕</button>
+        </div>
+        <div class="notify-item"><span class="series-thumb">${visual(it)}</span><div><b>${esc(it.name)}</b><div class="small mono">${esc(it.code)} · ${money(it.price)}</div></div></div>
+        <form class="form" data-quick-form novalidate>
+          <label class="field">Ім’я<input name="name" required autocomplete="name" placeholder="Як до вас звертатися" value="${esc(u ? u.name : '')}"></label>
+          <label class="field">Телефон<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" placeholder="+380 XX XXX XX XX" value="${esc(phone)}"></label>
+          <p class="small" style="margin:0">Менеджер зателефонує, щоб уточнити доставку й оплату. Натискаючи кнопку, ви погоджуєтеся з умовами <a href="oferta.html" target="_blank">публічної оферти</a>.</p>
+          <p class="auth-msg error" data-quick-error hidden></p>
+          <button type="submit" class="btn btn-primary btn-block">Замовити за ${money(it.price)}</button>
+        </form>
+      </div>`;
+    const form = quickDialog.querySelector('[data-quick-form]');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('[data-quick-error]');
+      const btn = form.querySelector('[type="submit"]');
+      err.hidden = true;
+      const name = form.name.value.trim();
+      const ph = form.phone.value.trim();
+      if (name.length < 2) { err.textContent = 'Вкажіть ім’я'; err.hidden = false; return; }
+      if (!Auth.normalizePhone(ph)) { err.textContent = 'Номер має бути у форматі +380 XX XXX XX XX'; err.hidden = false; return; }
+      btn.disabled = true;
+      btn.textContent = 'Оформлюємо…';
+      try {
+        const order = await Auth.placeOrder({
+          items: [{ id: it.id, code: it.code, name: it.name, qty: 1, price: it.price }],
+          total: it.price, name, phone: ph, email: (u && u.email) || '',
+          delivery: 'Купівля в один клік — доставку уточнить менеджер',
+          payment: 'Уточнить менеджер', payMethod: 'cod', address: ''
+        });
+        quickDialog.querySelector('.dialog-body').innerHTML = `
+          <div class="success">
+            <div class="check-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
+            <h3 style="margin:0;font-size:22px">Замовлення ${esc(order.id)} прийнято</h3>
+            <p style="margin:0;color:var(--muted)">Менеджер зателефонує на ${esc(ph)}, щоб уточнити доставку й оплату.${Auth.mode === 'demo' ? '<br><span class="small">Демо-версія: замовлення нікуди не надсилається.</span>' : ''}</p>
+            <button type="button" class="btn btn-outline" data-close>Закрити</button>
+          </div>`;
+        if (onDone) onDone(order);
+      } catch (ex) {
+        err.textContent = ex.message || 'Не вдалося оформити замовлення';
+        err.hidden = false;
+        btn.disabled = false;
+        btn.textContent = `Замовити за ${money(it.price)}`;
+      }
+    });
+    if (!quickDialog.open) quickDialog.showModal();
+    (form.name.value ? form.phone : form.name).focus();
+  }
+
   const Numix = window.Numix = {
     esc, money, store, toast, plural, productUrl, seriesUrl,
     hasBack, visual, gallery, openLightbox, openItemLightbox,
     seriesItems, seriesMissing, seriesBlock, stars, compressImage, openNotify,
+    discount, priceHtml, badgesHtml, specsHtml, openQuickBuy,
     findItem: (id) => (window.CATALOG.items || []).find((x) => x.id === id)
   };
 })();

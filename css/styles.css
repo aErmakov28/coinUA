@@ -1185,3 +1185,61 @@ a.card-media { text-decoration: none; }
   .footer-nav { order: 3; width: 100%; }
   .lb-view .coin { width: 80vmin; height: 80vmin; }
 }
+
+/* =========================================================
+   Знижки, новинки, нові фільтри
+   ========================================================= */
+.badges { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 56px); z-index: 1; }
+.badges .badge, .pd-price-row .badge { position: static; }
+.badge.sale { background: var(--danger); color: #fff; }
+.badge.new { background: var(--accent); color: var(--on-accent); }
+.price-wrap { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.price.is-sale, .pd-price.is-sale { color: var(--danger); }
+.old-price { font-size: 13px; color: var(--muted); text-decoration-thickness: 1px; }
+.pd-price-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.pd-price-row .old-price { font-size: 18px; }
+.sale-tag { font-size: 11px; color: var(--danger); font-weight: 700; }
+.related-media { position: relative; }
+#seriesList .chip, #denomList .chip { display: inline-flex; align-items: center; gap: 6px; }
+#seriesList .chip .num, #denomList .chip .num { font-family: var(--mono); font-size: 11px; opacity: .65; }
+.chip:disabled { opacity: .4; cursor: default; }
+:root[data-theme="dark"] .badge.sale { background: #E0573F; }
+:root[data-theme="dark"] .price.is-sale, :root[data-theme="dark"] .pd-price.is-sale, :root[data-theme="dark"] .sale-tag { color: #FF8A73; }
+.eyebrow-link { text-decoration: none; color: inherit; align-self: flex-start; }
+.eyebrow-link:hover { color: var(--accent-ink); }
+.footer-legal { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.footer-legal a { color: var(--muted); }
+.footer-legal a:hover { color: var(--accent-ink); }
+@media (max-width: 560px) { .footer-legal { order: 4; width: 100%; } }
+.quick-buy { align-self: flex-start; padding: 0; min-height: 32px; }
+
+/* =========================================================
+   «Продати нам», юридичні сторінки
+   ========================================================= */
+.sell-cta { margin-top: 28px; padding: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+  background: var(--invert-bg); color: var(--invert-ink); border-color: transparent; }
+.sell-cta h3 { margin: 0 0 6px; font-family: var(--display); font-weight: 500; font-size: clamp(20px, 2.2vw, 28px); letter-spacing: -.035em; }
+.sell-cta p { margin: 0; color: color-mix(in srgb, var(--invert-ink) 70%, transparent); }
+.sell-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
+.sell-box { padding: 28px; }
+.sell-title { margin: 0 0 18px; font-family: var(--display); font-weight: 500; font-size: 24px; letter-spacing: -.035em; }
+.sell-box .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.sell-box textarea, .sell-box select {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: 14px; padding: 12px 14px;
+}
+.sell-box select { min-height: 48px; }
+.sell-box textarea { resize: vertical; min-height: 120px; }
+.sell-box textarea:focus, .sell-box select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.sell-box .btn-lg { align-self: flex-start; }
+.turnstile { min-height: 65px; }
+.legal h2 { margin: 12px 0 0; font-family: var(--display); font-weight: 500; font-size: 20px; letter-spacing: -.03em; }
+.legal p, .legal .info-list { max-width: 75ch; line-height: 1.6; }
+.legal-req { max-width: 560px; font-size: 15px; }
+@media (max-width: 960px) { .sell-layout { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .sell-box { padding: 18px; }
+  .sell-box .form-row { grid-template-columns: 1fr; }
+  .sell-box .btn-lg { width: 100%; }
+  .sell-cta { padding: 22px; }
+  .sell-cta .btn { width: 100%; }
+}

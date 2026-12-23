@@ -42,7 +42,10 @@
     cart: store.get('cart', {}),
     fav: new Set(store.get('fav', [])),
     owned: new Set(store.get('owned', [])),
-    series: null
+    series: null,
+    denoms: new Set(),
+    onlyNew: false,
+    onlySale: false
   };
 
   // Посилання на каталог можуть містити параметри: ?cat=sets, ?series=…, ?q=…
@@ -53,6 +56,13 @@
     state.cat = items.find((it) => it.series === state.series).cat;
   }
   if (params.get('q')) state.query = params.get('q').slice(0, 80);
+  // ?new=1 — новинки, ?sale=1 — знижки: відкриваємо першу категорію, де такі є.
+  if (params.get('new') === '1') state.onlyNew = true;
+  if (params.get('sale') === '1') state.onlySale = true;
+  if ((state.onlyNew || state.onlySale) && !params.get('cat')) {
+    const hit = categories.find((c) => items.some((it) => it.cat === c.id && (!state.onlyNew || it.isNew) && (!state.onlySale || it.oldPrice > it.price)));
+    if (hit) state.cat = hit.id;
+  }
 
   /* Обране та колекція: у гостя — в localStorage, у користувача — в його акаунті. */
   const Auth = window.Auth;
@@ -116,7 +126,7 @@
   function searchHit(it, q) {
     const cat = categories.find((c) => c.id === it.cat);
     const period = periods.find((p) => p.id === it.period);
-    const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc, it.series, cat && cat.label, cat && cat.title, period && period.label]
+    const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc, it.series, it.denomination, cat && cat.label, cat && cat.title, period && period.label]
       .join(' ').toLowerCase();
     return words(q).every((w) => hay.includes(w));
   }
@@ -143,7 +153,10 @@
   function matches(it, skip) {
     if (it.cat !== state.cat) return false;
     if (state.query && !searchHit(it, state.query)) return false;
-    if (state.series && it.series !== state.series) return false;
+    if (skip !== 'series' && state.series && it.series !== state.series) return false;
+    if (skip !== 'denom' && state.denoms.size && !state.denoms.has(it.denomination)) return false;
+    if (state.onlyNew && !it.isNew) return false;
+    if (state.onlySale && !(it.oldPrice > it.price)) return false;
     if (skip !== 'period' && state.periods.size && !state.periods.has(it.period)) return false;
     if (state.yearFrom != null && it.year < state.yearFrom) return false;
     if (state.yearTo != null && it.year > state.yearTo) return false;
@@ -243,7 +256,8 @@
     return state.periods.size + state.grades.size + state.metalSel.size +
       (state.priceMin != null || state.priceMax != null ? 1 : 0) +
       (state.yearFrom != null || state.yearTo != null ? 1 : 0) +
-      (state.inStock ? 1 : 0) + (state.notOwned ? 1 : 0);
+      (state.inStock ? 1 : 0) + (state.notOwned ? 1 : 0) +
+      (state.series ? 1 : 0) + state.denoms.size + (state.onlyNew ? 1 : 0) + (state.onlySale ? 1 : 0);
   }
 
   /* Поля, які не перемальовуються під час введення: роки, повзунки, перемикачі */
@@ -256,6 +270,8 @@
     $('#yearTo').value = state.yearTo ?? '';
     $('#inStock').checked = state.inStock;
     $('#notOwned').checked = state.notOwned;
+    $('#onlyNew').checked = state.onlyNew;
+    $('#onlySale').checked = state.onlySale;
     renderFacets();
   }
 
@@ -303,6 +319,23 @@
       </button>`;
     }).join('');
 
+    // Серія й номінал — чипи з лічильниками
+    const chipList = (field, list, key, all, selected) => {
+      $(field).hidden = all.length < 2 && !all.some(selected);
+      $(list).innerHTML = all.map(([val, n]) => {
+        const on = selected(val);
+        return `<button type="button" class="chip" data-${key}="${esc(val)}" aria-pressed="${on}" ${n || on ? '' : 'disabled'}>${esc(val)} <span class="num">${n}</span></button>`;
+      }).join('');
+    };
+    const countBy = (poolF, prop, sort) => {
+      const vals = [...new Set(pool.map((it) => it[prop]).filter(Boolean))].sort(sort);
+      return vals.map((v) => [v, poolF.filter((it) => it[prop] === v).length]);
+    };
+    chipList('#seriesField', '#seriesList', 'series', countBy(items.filter((it) => matches(it, 'series')), 'series', (a, b) => a.localeCompare(b, 'uk')), (v) => state.series === v);
+    const unitRank = (v) => (/копій/.test(v) ? 0 : 1);
+    chipList('#denomField', '#denomList', 'denom', countBy(items.filter((it) => matches(it, 'denom')), 'denomination',
+      (a, b) => unitRank(a) - unitRank(b) || parseFloat(a) - parseFloat(b) || a.localeCompare(b, 'uk')), (v) => state.denoms.has(v));
+
     // Гістограма цін
     const poolPrice = items.filter((it) => matches(it, 'price'));
     const bins = new Array(BINS).fill(0);
@@ -327,6 +360,9 @@
     const tags = [];
     if (state.query) tags.push(['query', `«${state.query}»`]);
     if (state.series) tags.push(['series', `Серія «${state.series}»`]);
+    state.denoms.forEach((d) => tags.push(['denom:' + d, d]));
+    if (state.onlyNew) tags.push(['onlyNew', 'Новинки']);
+    if (state.onlySale) tags.push(['onlySale', 'Зі знижкою']);
     state.periods.forEach((p) => tags.push(['period:' + p, periods.find((x) => x.id === p).label]));
     if (state.yearFrom != null) tags.push(['yearFrom', 'від ' + state.yearFrom]);
     if (state.yearTo != null) tags.push(['yearTo', 'до ' + state.yearTo]);
@@ -352,7 +388,7 @@
         <button type="button" class="fav-btn" data-action="fav" data-id="${it.id}" aria-pressed="${fav}" aria-label="${fav ? 'Прибрати з обраного' : 'Додати в обране'}: ${esc(it.name)}">${heartSvg}</button>
         <button type="button" class="card-media" data-action="open" data-id="${it.id}" aria-label="Детальніше: ${esc(it.name)}">
           ${visual(it)}
-          ${out ? '<span class="badge out">Немає</span>' : ''}
+          ${N.badgesHtml(it)}
           ${owned ? '<span class="badge owned">У колекції</span>' : ''}
         </button>
         <div class="card-meta"><span>${esc(it.code)}</span><span>${esc(it.grade)}</span></div>
@@ -362,7 +398,7 @@
           <dt>Рік</dt><dd class="mono">${it.year}</dd>
         </dl>
         <div class="card-foot">
-          <span class="price">${money(it.price)}</span>
+          <span class="price-wrap">${N.priceHtml(it)}</span>
           <label class="cmp"><input type="checkbox" data-action="compare" data-id="${it.id}" ${state.compare.has(it.id) ? 'checked' : ''}> Порівняти</label>
         </div>
         <div class="card-actions">
@@ -383,7 +419,7 @@
         <td>${esc(metals[it.metal])}</td>
         <td class="mono">${it.year}</td>
         <td class="mono">${esc(it.grade)}</td>
-        <td class="mono" style="color:var(--ink);font-weight:600">${money(it.price)}</td>
+        <td class="mono" style="color:var(--ink);font-weight:600">${money(it.price)}${N.discount(it) ? ` <span class="sale-tag">−${N.discount(it)}%</span>` : ''}</td>
         <td>${out
           ? `<button type="button" class="btn btn-outline" data-action="notify" data-id="${it.id}">Повідомити</button>`
           : `<button type="button" class="btn btn-primary" data-action="cart" data-id="${it.id}">У кошик</button>`}</td>
@@ -525,16 +561,8 @@
         <div class="pd-info">
           <h2 id="pdTitle">${esc(it.name)}</h2>
           <p style="margin:0;color:var(--muted)">${esc(it.desc)}</p>
-          <dl class="specs">
-            <dt>Матеріал</dt><dd>${esc(metals[it.metal])}</dd>
-            <dt>Період</dt><dd>${esc(period.label)}</dd>
-            <dt>Рік</dt><dd class="mono">${it.year}</dd>
-            <dt>Стан</dt><dd class="mono">${esc(it.grade)}</dd>
-            <dt>Вага / склад</dt><dd>${esc(it.weight)}</dd>
-            <dt>Розмір</dt><dd>${esc(it.diameter)}</dd>
-            <dt>Гурт</dt><dd>${esc(it.edge)}</dd>
-          </dl>
-          <div class="pd-price">${money(it.price)}</div>
+          ${N.specsHtml(it)}
+          <div class="pd-price-row">${N.priceHtml(it, 'pd-price')}${N.discount(it) ? `<span class="badge sale">−${N.discount(it)}%</span>` : ''}${it.isNew ? '<span class="badge new">Новинка</span>' : ''}</div>
           <div class="${out ? 'stock-no' : 'stock-ok'}">${out ? 'Немає в наявності' : 'В наявності: ' + it.stock + ' шт.'}</div>
           <div class="pd-actions">
             ${out
@@ -542,6 +570,7 @@
               : `<button type="button" class="btn btn-primary" data-action="cart" data-id="${id}">${state.cart[id] ? 'У кошику · ' + state.cart[id] + ' — додати ще' : 'Додати в кошик'}</button>`}
             <button type="button" class="btn btn-outline" data-action="fav" data-id="${id}" aria-pressed="${fav}">${fav ? 'В обраному' : 'В обране'}</button>
           </div>
+          ${out ? '' : `<button type="button" class="link-btn accent quick-buy" data-action="quick" data-id="${id}">Купити в один клік →</button>`}
           <label class="check"><input type="checkbox" data-action="owned" data-id="${id}" ${owned ? 'checked' : ''}> Є в моїй колекції</label>
         </div>
       </div>
@@ -561,7 +590,10 @@
     const rows = [
       ['Код', (it) => it.code],
       ['Категорія', (it) => categories.find((c) => c.id === it.cat).label],
+      ['Номінал', (it) => it.denomination || '—'],
       ['Матеріал', (it) => metals[it.metal]],
+      ['Проба', (it) => it.fineness || '—'],
+      ['Тираж', (it) => (it.mintage ? fmt.format(it.mintage) + ' шт.' : '—')],
       ['Період', (it) => periods.find((p) => p.id === it.period).label],
       ['Рік', (it) => it.year],
       ['Стан', (it) => it.grade],
@@ -687,6 +719,7 @@
           <label class="radio"><input type="radio" name="pay" value="invoice"> Рахунок для юридичних осіб</label>
         </fieldset>
         <div class="cart-total"><span>До сплати</span><b>${money(cartTotal())}</b></div>
+        <p class="small" style="margin:0">Підтверджуючи замовлення, ви погоджуєтеся з умовами <a href="oferta.html" target="_blank">публічної оферти</a> й <a href="privacy.html" target="_blank">обробкою персональних даних</a>.</p>
         <button type="submit" class="btn btn-primary btn-block">Підтвердити замовлення</button>
         <button type="button" class="btn btn-outline btn-block" data-cart="back">Назад до кошика</button>
       </form>`;
@@ -831,7 +864,8 @@
 
   /* ---------- Обробники ---------- */
   function resetFilters() {
-    Object.assign(state, { query: '', series: null, yearFrom: null, yearTo: null, priceMin: null, priceMax: null, inStock: false, notOwned: false, onlyFav: false, onlyOwned: false });
+    state.denoms.clear();
+    Object.assign(state, { query: '', series: null, onlyNew: false, onlySale: false, yearFrom: null, yearTo: null, priceMin: null, priceMax: null, inStock: false, notOwned: false, onlyFav: false, onlyOwned: false });
     state.periods.clear();
     state.grades.clear();
     state.metalSel.clear();
@@ -851,6 +885,13 @@
     else if (action === 'fav') { toggleFav(id); if (productDialog.open) openProduct(productDialog.dataset.id); }
     else if (action === 'cart') addToCart(id);
     else if (action === 'notify') N.openNotify(byId.get(id), () => { if (productDialog.open) openProduct(productDialog.dataset.id); });
+    else if (action === 'quick') N.openQuickBuy(byId.get(id), (order) => {
+      const it = byId.get(id);
+      it.stock = Math.max(0, it.stock - 1);
+      if (state.cart[id] > it.stock) { if (it.stock) state.cart[id] = it.stock; else delete state.cart[id]; persist(); }
+      refresh();
+      if (productDialog.open) openProduct(id);
+    });
     else if (action === 'reset') resetFilters();
   }
 
@@ -879,6 +920,7 @@
     if (cat === state.cat) return;
     state.cat = cat;
     if (state.series) { state.series = null; history.replaceState(null, '', location.pathname + location.hash); }
+    state.denoms.clear();
     state.periods.clear();
     state.grades.clear();
     state.priceMin = null;
@@ -1068,6 +1110,22 @@
   $('#gradeList').addEventListener('mouseleave', () => { $('#gradeHint').textContent = GRADE_HINT; });
 
   $('#inStock').addEventListener('change', (e) => { state.inStock = e.target.checked; refresh(); });
+  $('#onlyNew').addEventListener('change', (e) => { state.onlyNew = e.target.checked; refresh(); });
+  $('#onlySale').addEventListener('change', (e) => { state.onlySale = e.target.checked; refresh(); });
+  $('#seriesList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-series]');
+    if (!b) return;
+    state.series = state.series === b.dataset.series ? null : b.dataset.series;
+    if (!state.series) history.replaceState(null, '', location.pathname + location.hash);
+    refresh();
+  });
+  $('#denomList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-denom]');
+    if (!b) return;
+    const v = b.dataset.denom;
+    state.denoms.has(v) ? state.denoms.delete(v) : state.denoms.add(v);
+    refresh();
+  });
   $('#notOwned').addEventListener('change', (e) => { state.notOwned = e.target.checked; refresh(); });
   $('#resetFilters').addEventListener('click', resetFilters);
 
@@ -1098,6 +1156,7 @@
     else if (key === 'query') { state.query = ''; $('#search').value = ''; }
     else if (key === 'series') { state.series = null; history.replaceState(null, '', location.pathname + location.hash); }
     else if (key === 'metal') state.metalSel.delete(val);
+    else if (key === 'denom') state.denoms.delete(b.dataset.remove.slice(6));
     else if (key === 'price') { state.priceMin = null; state.priceMax = null; }
     else if (['yearFrom', 'yearTo'].includes(key)) state[key] = null;
     else state[key] = false;

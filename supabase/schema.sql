@@ -25,6 +25,13 @@ create table if not exists public.products (
   image       text,                                         -- фото аверсу (необов’язково)
   image_back  text,                                         -- фото реверсу (необов’язково)
   series      text,                                         -- назва серії: «Флора і фауна» тощо
+  denomination text,                                        -- номінал: «10 гривень»
+  mintage     integer check (mintage is null or mintage > 0),  -- тираж
+  fineness    text,                                         -- проба: «925»
+  pure_weight text,                                         -- вага чистого металу: «31,1 г (1 унція)»
+  kit         text[] not null default '{}',                 -- комплектація: certificate, capsule, case, booklet
+  old_price   integer check (old_price is null or old_price >= 0),  -- стара ціна → показується знижка
+  is_new      boolean not null default false,               -- позначка «Новинка»
   active      boolean not null default true,                -- false — сховати з каталогу
   sort        integer not null default 0,                   -- порядок «Спершу нові»
   created_at  timestamptz not null default now(),
@@ -34,6 +41,13 @@ create table if not exists public.products (
 -- Для баз, створених попередньою версією скрипта
 alter table public.products add column if not exists image_back text;
 alter table public.products add column if not exists series text;
+alter table public.products add column if not exists denomination text;
+alter table public.products add column if not exists mintage integer;
+alter table public.products add column if not exists fineness text;
+alter table public.products add column if not exists pure_weight text;
+alter table public.products add column if not exists kit text[] not null default '{}';
+alter table public.products add column if not exists old_price integer;
+alter table public.products add column if not exists is_new boolean not null default false;
 create index if not exists products_series_idx on public.products (series) where series is not null;
 
 alter table public.products enable row level security;
@@ -306,3 +320,37 @@ drop policy if exists "Фото відгуків: завантаження у с
 create policy "Фото відгуків: завантаження у свою папку" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'review-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+
+-- ---------- Заявки «Продати нам» (онлайн-оцінка) ----------
+-- Заявки приймає лише функція supabase/functions/sell-request (вона ж перевіряє Cloudflare Turnstile),
+-- тому політик для браузера немає зовсім: ні читати, ні писати напряму не можна.
+create table if not exists public.sell_requests (
+  id          uuid primary key default gen_random_uuid(),
+  number      bigint generated always as identity (start with 101) unique,
+  name        text not null check (length(name) between 2 and 120),
+  phone       text not null check (length(phone) between 10 and 20),
+  email       text check (email is null or length(email) <= 200),
+  city        text check (city is null or length(city) <= 120),
+  category    text not null default 'other',
+  description text not null check (length(description) between 10 and 3000),
+  price_wish  text check (price_wish is null or length(price_wish) <= 60),
+  photos      text[] not null default '{}',       -- шляхи в приватному бакеті sell-photos
+  status      text not null default 'new'
+              check (status in ('new', 'in_review', 'offer_sent', 'bought', 'rejected')),
+  manager_note text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.sell_requests enable row level security;
+
+drop trigger if exists sell_requests_touch on public.sell_requests;
+create trigger sell_requests_touch before update on public.sell_requests
+  for each row execute function public.touch_updated_at();
+
+-- Фото заявок — приватний бакет: бачить лише адміністратор у панелі (Storage → sell-photos).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('sell-photos', 'sell-photos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = excluded.public,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;

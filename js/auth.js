@@ -578,7 +578,7 @@
           ${pwField('password', 'Пароль', 'new-password')}
           <span class="hint" style="margin-top:-8px">Щонайменше 8 символів, літери й цифри</span>
           ${pwField('password2', 'Повторіть пароль', 'new-password')}
-          <label class="check"><input type="checkbox" name="agree" required> Погоджуюся з умовами використання та обробкою персональних даних</label>
+          <label class="check"><input type="checkbox" name="agree" required> <span>Погоджуюся з <a href="oferta.html" target="_blank">умовами оферти</a> та <a href="privacy.html" target="_blank">обробкою персональних даних</a></span></label>
           <button type="submit" class="btn btn-primary btn-block">Створити акаунт</button>
         </form>`;
     } else if (step === 'otp') {

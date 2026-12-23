@@ -71,12 +71,13 @@
 
   <section class="container hero" aria-labelledby="heroTitle">
     <div class="bento hero-main">
-      <p class="eyebrow"><i aria-hidden="true"></i> Нові надходження щотижня</p>
+      <a class="eyebrow eyebrow-link" href="?new=1"><i aria-hidden="true"></i> Нові надходження щотижня →</a>
       <h2 class="display" id="heroTitle">Історія, яку можна <em>тримати в руках</em></h2>
       <p class="lead">Монети, набори й банкноти — від Київської Русі до сучасної України. Стан за шкалою Шелдона, точні характеристики й сертифікат автентичності до кожного предмета.</p>
       <div class="hero-cta">
         <a class="btn btn-primary btn-lg" href="#catalog">Перейти до каталогу</a>
         <button type="button" class="btn btn-outline btn-lg" data-goto-cat="sets">Подарункові набори</button>
+        <a class="btn btn-outline btn-lg" href="?sale=1">Знижки</a>
       </div>
     </div>
     <div class="bento hero-coin" aria-hidden="true">
@@ -153,7 +154,19 @@
           <p class="grade-hint" id="gradeHint">Що правіше на шкалі, то кращий стан. Наведіть, щоб побачити опис.</p>
         </fieldset>
 
+        <fieldset id="seriesField" hidden>
+          <legend>Серія</legend>
+          <div id="seriesList" class="chips"></div>
+        </fieldset>
+
+        <fieldset id="denomField" hidden>
+          <legend>Номінал <span class="legend-note">можна кілька</span></legend>
+          <div id="denomList" class="chips"></div>
+        </fieldset>
+
         <div class="switches">
+          <label class="switch"><input type="checkbox" id="onlyNew" role="switch"><span>Новинки</span></label>
+          <label class="switch"><input type="checkbox" id="onlySale" role="switch"><span>Зі знижкою</span></label>
           <label class="switch"><input type="checkbox" id="inStock" role="switch"><span>Лише в наявності</span></label>
           <label class="switch"><input type="checkbox" id="notOwned" role="switch"><span>Немає в моїй колекції</span></label>
         </div>
@@ -227,6 +240,14 @@
       </li>
     </ol>
     <p class="trust-foot">Не влаштує предмет — <a href="returns.html">повернемо гроші</a>. Питання щодо автентичності — <a href="contacts.html">напишіть нам</a>.</p>
+
+    <div class="bento sell-cta">
+      <div>
+        <h3>Бажаєте продати монети чи колекцію?</h3>
+        <p>Надішліть фото — оцінимо безкоштовно й без зобов’язань.</p>
+      </div>
+      <a class="btn btn-primary btn-lg" href="sell.html">Отримати оцінку</a>
+    </div>
   </section>
 
   <div class="compare-bar" id="compareBar" hidden>
@@ -247,6 +268,11 @@
         <a href="returns.html">Повернення</a>
         <a href="./#authenticity">Автентичність</a>
         <a href="contacts.html">Контакти</a>
+        <a href="sell.html">Продати нам</a>
+      </nav>
+      <nav class="footer-legal" aria-label="Документи">
+        <a href="oferta.html">Публічна оферта</a>
+        <a href="privacy.html">Конфіденційність</a>
       </nav>
       <span>Демо-версія каталогу · ціни та залишки умовні</span>
     </div>
