@@ -27,10 +27,11 @@
     yearFrom: null,
     yearTo: null,
     grades: new Set(),
+    priceMin: null,
     priceMax: null,
     inStock: false,
     notOwned: false,
-    metal: 'all',
+    metalSel: new Set(),
     sort: 'new',
     view: store.get('view', 'grid'),
     onlyFav: false,
@@ -101,24 +102,47 @@
 
   const heartSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
 
+  /* ---------- Пошук ---------- */
+  const words = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+  function searchHit(it, q) {
+    const cat = categories.find((c) => c.id === it.cat);
+    const period = periods.find((p) => p.id === it.period);
+    const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc, cat && cat.label, cat && cat.title, period && period.label]
+      .join(' ').toLowerCase();
+    return words(q).every((w) => hay.includes(w));
+  }
+
+  /* Підсвічує в назві слова із запиту */
+  function highlight(text, q) {
+    const lower = text.toLowerCase();
+    const mark = new Array(text.length).fill(false);
+    words(q).forEach((w) => {
+      let i = lower.indexOf(w);
+      while (i !== -1) { mark.fill(true, i, i + w.length); i = lower.indexOf(w, i + w.length); }
+    });
+    let out = '', open = false;
+    for (let i = 0; i < text.length; i++) {
+      if (mark[i] !== open) { out += mark[i] ? '<mark>' : '</mark>'; open = mark[i]; }
+      out += esc(text[i]);
+    }
+    return out + (open ? '</mark>' : '');
+  }
+
   /* ---------- Фільтрація ---------- */
   const inCategory = () => items.filter((it) => it.cat === state.cat);
 
   function matches(it, skip) {
     if (it.cat !== state.cat) return false;
-    if (state.query) {
-      const q = state.query.toLowerCase();
-      const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc].join(' ').toLowerCase();
-      if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
-    }
-    if (state.periods.size && !state.periods.has(it.period)) return false;
+    if (state.query && !searchHit(it, state.query)) return false;
+    if (skip !== 'period' && state.periods.size && !state.periods.has(it.period)) return false;
     if (state.yearFrom != null && it.year < state.yearFrom) return false;
     if (state.yearTo != null && it.year > state.yearTo) return false;
-    if (state.grades.size && !state.grades.has(it.grade)) return false;
-    if (state.priceMax != null && it.price > state.priceMax) return false;
+    if (skip !== 'grade' && state.grades.size && !state.grades.has(it.grade)) return false;
+    if (skip !== 'price' && state.priceMin != null && it.price < state.priceMin) return false;
+    if (skip !== 'price' && state.priceMax != null && it.price > state.priceMax) return false;
     if (state.inStock && it.stock < 1) return false;
     if (state.notOwned && state.owned.has(it.id)) return false;
-    if (skip !== 'metal' && state.metal !== 'all' && it.metal !== state.metal) return false;
+    if (skip !== 'metal' && state.metalSel.size && !state.metalSel.has(it.metal)) return false;
     if (state.onlyFav && !state.fav.has(it.id)) return false;
     if (state.onlyOwned && !state.owned.has(it.id)) return false;
     return true;
@@ -134,52 +158,156 @@
   };
 
   /* ---------- Рендер: категорії та фільтри ---------- */
+  const catVisual = {
+    coins: { cat: 'coins', metal: 'gold' },
+    sets: { cat: 'sets' },
+    banknotes: { cat: 'banknotes', hue: 40 },
+    medals: { cat: 'medals', metal: 'silver' },
+    accessories: { cat: 'accessories' }
+  };
+
   function renderTabs() {
-    $('#tabs').innerHTML = categories.map((c) =>
-      `<button type="button" class="tab" data-cat="${c.id}" ${c.id === state.cat ? 'aria-current="page"' : ''}>${esc(c.label)}</button>`
-    ).join('');
+    $('#tabs').innerHTML = categories.map((c) => {
+      const n = items.filter((it) => it.cat === c.id).length;
+      return `<button type="button" class="tab" data-cat="${c.id}" ${c.id === state.cat ? 'aria-current="page"' : ''}>
+        <span class="tab-visual" aria-hidden="true"><span class="thumb">${visual(catVisual[c.id] || { cat: c.id, metal: 'gold' })}</span></span>
+        <span class="tab-text"><span class="tab-label">${esc(c.label)}</span><span class="tab-num">${n} ${plural(n, ['позиція', 'позиції', 'позицій'])}</span></span>
+      </button>`;
+    }).join('');
     const cat = categories.find((c) => c.id === state.cat);
     let title = cat.title;
     if (state.onlyFav) title = 'Обране: ' + cat.label.toLowerCase();
     if (state.onlyOwned) title = 'Моя колекція: ' + cat.label.toLowerCase();
     $('#pageTitle').textContent = title;
     $('#crumbs').textContent = 'Каталог / ' + cat.label;
-    document.title = cat.title + ' — CoinUA';
+    document.title = cat.title + ' — Numix';
   }
 
+  /* Ціна: повзунок у логарифмічній шкалі (від десятків до сотень тисяч гривень) */
+  const STEPS = 1000;
+  const BINS = 28;
+  let priceLo = 1, priceHi = 2;
+  const niceRound = (v) => {
+    const step = v < 100 ? 5 : v < 1000 ? 10 : v < 10000 ? 100 : 1000;
+    return Math.round(v / step) * step;
+  };
+  const posToPrice = (pos) => {
+    if (pos <= 0) return priceLo;
+    if (pos >= STEPS) return priceHi;
+    const v = Math.exp(Math.log(priceLo) + (Math.log(priceHi) - Math.log(priceLo)) * pos / STEPS);
+    return Math.min(priceHi, Math.max(priceLo, niceRound(v)));
+  };
+  const priceToPos = (v) => Math.round((Math.log(Math.max(v, priceLo)) - Math.log(priceLo)) / (Math.log(priceHi) - Math.log(priceLo)) * STEPS);
+
+  function priceBounds() {
+    const ps = inCategory().map((it) => it.price);
+    priceLo = Math.max(1, Math.min(...ps));
+    priceHi = Math.max(priceLo + 1, Math.max(...ps));
+  }
+
+  function paintPrice() {
+    const lo = Number($('#priceLo').value), hi = Number($('#priceHi').value);
+    const box = $('#priceRange');
+    box.style.setProperty('--a', (lo / STEPS * 100) + '%');
+    box.style.setProperty('--b', (hi / STEPS * 100) + '%');
+    box.classList.toggle('lo-top', lo >= STEPS - 5);
+    $('#priceLoOut').textContent = money(state.priceMin ?? priceLo);
+    $('#priceHiOut').textContent = money(state.priceMax ?? priceHi);
+  }
+
+  const periodYears = { rus: 'X–XIII ст.', unr: '1917–1921', ussr: '1922–1991', ua: 'з 1991' };
+  const gradeInfo = {
+    VF: 'VF, Very Fine — помітні сліди обігу, дрібні деталі стерті',
+    XF: 'XF, Extremely Fine — незначні сліди обігу',
+    AU: 'AU, About Uncirculated — ледь помітні сліди обігу',
+    UNC: 'UNC, Uncirculated — без слідів обігу',
+    BU: 'BU, Brilliant Uncirculated — без обігу, з первісним блиском',
+    PROOF: 'PROOF — дзеркальне колекційне карбування'
+  };
+  const GRADE_HINT = 'Що правіше на шкалі, то кращий стан. Наведіть, щоб побачити опис.';
+
+  function activeFilterCount() {
+    return state.periods.size + state.grades.size + state.metalSel.size +
+      (state.priceMin != null || state.priceMax != null ? 1 : 0) +
+      (state.yearFrom != null || state.yearTo != null ? 1 : 0) +
+      (state.inStock ? 1 : 0) + (state.notOwned ? 1 : 0);
+  }
+
+  /* Поля, які не перемальовуються під час введення: роки, повзунки, перемикачі */
   function renderFilters() {
-    const pool = inCategory();
-    $('#periodList').innerHTML = periods.map((p) => {
-      const n = pool.filter((it) => it.period === p.id).length;
-      return `<label class="check"><input type="checkbox" data-period="${p.id}" ${state.periods.has(p.id) ? 'checked' : ''}> ${esc(p.label)} <span class="num">${n}</span></label>`;
-    }).join('');
-
-    $('#gradeList').innerHTML = grades.map((g) =>
-      `<button type="button" class="pill" data-grade="${g}" aria-pressed="${state.grades.has(g)}">${g}</button>`
-    ).join('');
-
-    const max = Math.max(...pool.map((it) => it.price), 0);
-    const range = $('#priceMax');
-    range.min = 0;
-    range.max = max;
-    range.step = Math.max(1, Math.round(max / 200));
-    range.value = state.priceMax ?? max;
-    $('#priceOut').textContent = 'до ' + money(state.priceMax ?? max);
-
+    priceBounds();
+    $('#priceLo').value = state.priceMin != null ? priceToPos(state.priceMin) : 0;
+    $('#priceHi').value = state.priceMax != null ? priceToPos(state.priceMax) : STEPS;
+    paintPrice();
     $('#yearFrom').value = state.yearFrom ?? '';
     $('#yearTo').value = state.yearTo ?? '';
     $('#inStock').checked = state.inStock;
     $('#notOwned').checked = state.notOwned;
+    renderFacets();
   }
 
-  function renderMetalChips() {
-    const present = new Set(items.filter((it) => matches(it, 'metal')).map((it) => it.metal));
-    inCategory().forEach((it) => present.add(it.metal));
-    if (state.metal !== 'all' && !present.has(state.metal)) state.metal = 'all';
-    const list = [['all', 'Усі'], ...Object.entries(metals).filter(([k]) => present.has(k))];
-    $('#metalChips').innerHTML = list.map(([k, label]) =>
-      `<button type="button" class="chip" data-metal="${k}" aria-pressed="${state.metal === k}">${esc(label)}</button>`
+  /* Опції з живими лічильниками: скільки знайдеться, якщо обрати */
+  function renderFacets() {
+    const focused = document.activeElement;
+    const focusKey = focused && focused.dataset && ['metal', 'grade', 'period'].find((k) => focused.dataset[k]);
+    const focusVal = focusKey && focused.dataset[focusKey];
+
+    const pool = inCategory();
+
+    // Метал — можна обрати кілька
+    const present = Object.keys(metals).filter((k) => pool.some((it) => it.metal === k));
+    state.metalSel.forEach((k) => { if (!present.includes(k)) state.metalSel.delete(k); });
+    const poolM = items.filter((it) => matches(it, 'metal'));
+    $('#metalField').hidden = present.length < 2;
+    $('#metalList').innerHTML = present.map((k) => {
+      const n = poolM.filter((it) => it.metal === k).length;
+      const on = state.metalSel.has(k);
+      return `<button type="button" class="metal-opt" data-metal="${k}" aria-pressed="${on}" ${n || on ? '' : 'disabled'}>
+        <i class="swatch sw-${k}" aria-hidden="true"></i><span>${esc(metals[k])}</span><b class="num">${n}</b>
+      </button>`;
+    }).join('');
+
+    // Епоха — таймлайн
+    const poolP = items.filter((it) => matches(it, 'period'));
+    $('#periodList').innerHTML = periods.map((p) => {
+      const n = poolP.filter((it) => it.period === p.id).length;
+      const on = state.periods.has(p.id);
+      return `<label class="tl-item${n || on ? '' : ' is-empty'}">
+        <input type="checkbox" data-period="${p.id}" ${on ? 'checked' : ''}>
+        <span class="tl-dot" aria-hidden="true"></span>
+        <span class="tl-text"><span class="tl-label">${esc(p.label.split(',')[0])}</span><span class="tl-years">${esc(periodYears[p.id] || '')}</span></span>
+        <span class="num">${n}</span>
+      </label>`;
+    }).join('');
+
+    // Стан — шкала
+    const poolG = items.filter((it) => matches(it, 'grade'));
+    $('#gradeList').innerHTML = grades.map((g) => {
+      const n = poolG.filter((it) => it.grade === g).length;
+      const on = state.grades.has(g);
+      return `<button type="button" class="grade" data-grade="${g}" aria-pressed="${on}" aria-label="${esc(gradeInfo[g] || g)}: ${n}" ${n || on ? '' : 'disabled'}>
+        <b>${g}</b><small>${n}</small>
+      </button>`;
+    }).join('');
+
+    // Гістограма цін
+    const poolPrice = items.filter((it) => matches(it, 'price'));
+    const bins = new Array(BINS).fill(0);
+    poolPrice.forEach((it) => { bins[Math.min(BINS - 1, Math.max(0, Math.floor(priceToPos(it.price) / STEPS * BINS)))]++; });
+    const top = Math.max(1, ...bins);
+    const a = Number($('#priceLo').value) / STEPS * BINS, b = Number($('#priceHi').value) / STEPS * BINS;
+    $('#priceHisto').innerHTML = bins.map((n, i) =>
+      `<i class="${i + 1 > a && i < b ? 'on' : ''}" style="--h:${n ? Math.max(14, n / top * 100) : 4}%"></i>`
     ).join('');
+
+    // Лічильник активних фільтрів
+    const count = activeFilterCount();
+    document.querySelectorAll('[data-filter-count]').forEach((el) => { el.textContent = count; el.hidden = !count; });
+
+    if (focusKey) {
+      const el = document.querySelector(`#filters [data-${focusKey}="${focusVal}"]`);
+      if (el && !el.disabled) el.focus();
+    }
   }
 
   function renderActiveFilters() {
@@ -189,10 +317,10 @@
     if (state.yearFrom != null) tags.push(['yearFrom', 'від ' + state.yearFrom]);
     if (state.yearTo != null) tags.push(['yearTo', 'до ' + state.yearTo]);
     state.grades.forEach((g) => tags.push(['grade:' + g, g]));
-    if (state.priceMax != null) tags.push(['priceMax', 'до ' + money(state.priceMax)]);
+    if (state.priceMin != null || state.priceMax != null) tags.push(['price', money(state.priceMin ?? priceLo) + ' – ' + money(state.priceMax ?? priceHi)]);
     if (state.inStock) tags.push(['inStock', 'В наявності']);
     if (state.notOwned) tags.push(['notOwned', 'Немає в колекції']);
-    if (state.metal !== 'all') tags.push(['metal', metals[state.metal]]);
+    state.metalSel.forEach((m) => tags.push(['metal:' + m, metals[m]]));
     if (state.onlyFav) tags.push(['onlyFav', 'Лише обране']);
     if (state.onlyOwned) tags.push(['onlyOwned', 'Лише моя колекція']);
     $('#activeFilters').innerHTML = tags.map(([key, label]) =>
@@ -251,6 +379,7 @@
   function renderResults() {
     const list = items.filter((it) => matches(it)).sort(sorters[state.sort]);
     $('#resultCount').textContent = list.length + ' ' + plural(list.length, ['позиція', 'позиції', 'позицій']);
+    $('#filtersApply').textContent = list.length ? `Показати ${list.length} ${plural(list.length, ['позицію', 'позиції', 'позицій'])}` : 'Нічого не знайдено';
     const isGrid = state.view === 'grid';
     $('#grid').hidden = !isGrid || !list.length;
     $('#tableWrap').hidden = isGrid || !list.length;
@@ -282,14 +411,13 @@
   function renderAll() {
     renderTabs();
     renderFilters();
-    renderMetalChips();
     renderActiveFilters();
     renderResults();
     renderCounters();
   }
 
   function refresh() {
-    renderMetalChips();
+    renderFacets();
     renderActiveFilters();
     renderResults();
     renderCounters();
@@ -565,9 +693,10 @@
 
   /* ---------- Обробники ---------- */
   function resetFilters() {
-    Object.assign(state, { query: '', yearFrom: null, yearTo: null, priceMax: null, inStock: false, notOwned: false, metal: 'all', onlyFav: false, onlyOwned: false });
+    Object.assign(state, { query: '', yearFrom: null, yearTo: null, priceMin: null, priceMax: null, inStock: false, notOwned: false, onlyFav: false, onlyOwned: false });
     state.periods.clear();
     state.grades.clear();
+    state.metalSel.clear();
     $('#search').value = '';
     renderAll();
   }
@@ -600,21 +729,140 @@
   // Закриття діалогу кліком по затемненню
   [productDialog, compareDialog].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
-  $('#tabs').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-cat]');
-    if (!b || b.dataset.cat === state.cat) return;
-    state.cat = b.dataset.cat;
+  function setCategory(cat) {
+    if (cat === state.cat) return;
+    state.cat = cat;
     state.periods.clear();
     state.grades.clear();
+    state.priceMin = null;
     state.priceMax = null;
-    state.metal = 'all';
+    state.metalSel.clear();
     renderAll();
+  }
+
+  $('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]');
+    if (b) setCategory(b.dataset.cat);
   });
 
+  /* ---------- Пошук із підказками ---------- */
+  const searchInput = $('#search');
+  const suggest = $('#searchSuggest');
+  const MAX_SUGGEST = 6;
+  let suggestIdx = -1;
   let searchTimer;
-  $('#search').addEventListener('input', (e) => {
+
+  const suggestOptions = () => [...suggest.querySelectorAll('[role="option"]')];
+
+  function setSuggestOpen(open) {
+    suggest.hidden = !open;
+    searchInput.setAttribute('aria-expanded', String(open));
+    if (!open) { suggestIdx = -1; searchInput.removeAttribute('aria-activedescendant'); }
+  }
+
+  function renderSuggest() {
+    const q = searchInput.value.trim();
+    if (!q) { setSuggestOpen(false); return; }
+    const found = items.filter((it) => searchHit(it, q));
+    const ql = q.toLowerCase();
+    // Спершу ті, де збіг у назві чи коді, потім — поточна категорія
+    const rank = (it) => (it.name.toLowerCase().includes(ql) || it.code.toLowerCase().includes(ql) ? 0 : 2) + (it.cat === state.cat ? 0 : 1);
+    found.sort((a, b) => rank(a) - rank(b) || b.stock - a.stock);
+    suggestIdx = -1;
+
+    if (!found.length) {
+      suggest.innerHTML = `<div class="suggest-empty">Нічого не знайдено за «${esc(q)}». Спробуйте назву, рік, метал або код.</div>`;
+      setSuggestOpen(true);
+      return;
+    }
+
+    const counts = categories.map((c) => ({ ...c, n: found.filter((it) => it.cat === c.id).length })).filter((c) => c.n);
+    suggest.innerHTML = `
+      <div class="suggest-list">
+        ${found.slice(0, MAX_SUGGEST).map((it, i) => {
+          const cat = categories.find((c) => c.id === it.cat);
+          return `<div class="suggest-item" role="option" id="sg-${i}" aria-selected="false" data-suggest-id="${it.id}">
+            <span class="thumb-cell"><span class="thumb">${visual(it)}</span></span>
+            <span class="suggest-text">
+              <span class="suggest-name">${highlight(it.name, q)}</span>
+              <span class="suggest-meta">${esc(cat.label)} · ${esc(it.code)} · ${it.year}${it.stock < 1 ? ' · <span class="out">немає</span>' : ''}</span>
+            </span>
+            <span class="suggest-price">${money(it.price)}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="suggest-foot">
+        <span>Знайдено ${found.length} ${plural(found.length, ['позицію', 'позиції', 'позицій'])}:</span>
+        ${counts.map((c) => `<button type="button" class="chip" data-suggest-cat="${c.id}" tabindex="-1">${esc(c.label)} · ${c.n}</button>`).join('')}
+      </div>`;
+    setSuggestOpen(true);
+  }
+
+  function moveSuggest(step) {
+    const opts = suggestOptions();
+    if (!opts.length) return;
+    suggestIdx = (suggestIdx + step + opts.length) % opts.length;
+    opts.forEach((o, i) => o.setAttribute('aria-selected', String(i === suggestIdx)));
+    searchInput.setAttribute('aria-activedescendant', opts[suggestIdx].id);
+    opts[suggestIdx].scrollIntoView({ block: 'nearest' });
+  }
+
+  function applySearch(cat) {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { state.query = e.target.value.trim(); refresh(); }, 180);
+    state.query = searchInput.value.trim();
+    if (cat) setCategory(cat);
+    else if (state.query && !items.some((it) => matches(it))) {
+      // У поточній категорії порожньо — переходимо туди, де знайшлося найбільше
+      const best = categories
+        .map((c) => ({ id: c.id, n: items.filter((it) => it.cat === c.id && searchHit(it, state.query)).length }))
+        .sort((a, b) => b.n - a.n)[0];
+      if (best && best.n) setCategory(best.id);
+    }
+    refresh();
+    setSuggestOpen(false);
+    $('#catalog').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function pickSuggest(id) {
+    const it = byId.get(id);
+    setSuggestOpen(false);
+    state.query = searchInput.value.trim();
+    setCategory(it.cat);
+    refresh();
+    openProduct(id);
+  }
+
+  searchInput.addEventListener('input', () => {
+    renderSuggest();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { state.query = searchInput.value.trim(); refresh(); }, 180);
+  });
+  searchInput.addEventListener('focus', () => { if (searchInput.value.trim()) renderSuggest(); });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (suggest.hidden) renderSuggest();
+      e.preventDefault();
+      moveSuggest(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Enter' && !suggest.hidden && suggestIdx > -1) {
+      e.preventDefault();
+      pickSuggest(suggestOptions()[suggestIdx].dataset.suggestId);
+    } else if (e.key === 'Escape' && !suggest.hidden) {
+      e.preventDefault();
+      setSuggestOpen(false);
+    }
+  });
+  $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); applySearch(); });
+
+  // mousedown, щоб поле не втрачало фокус раніше за клік
+  suggest.addEventListener('mousedown', (e) => e.preventDefault());
+  suggest.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-suggest-id]');
+    if (opt) { pickSuggest(opt.dataset.suggestId); return; }
+    const c = e.target.closest('[data-suggest-cat]');
+    if (c) applySearch(c.dataset.suggestCat);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!suggest.hidden && !e.target.closest('#searchWrap')) setSuggestOpen(false);
   });
 
   $('#periodList').addEventListener('change', (e) => {
@@ -641,21 +889,39 @@
   $('#yearFrom').addEventListener('change', yearInput('yearFrom'));
   $('#yearTo').addEventListener('change', yearInput('yearTo'));
 
-  $('#priceMax').addEventListener('input', (e) => {
-    const v = Number(e.target.value);
-    state.priceMax = v >= Number(e.target.max) ? null : v;
-    $('#priceOut').textContent = 'до ' + money(v);
+  function onPriceInput(e) {
+    const loEl = $('#priceLo'), hiEl = $('#priceHi');
+    let lo = Number(loEl.value), hi = Number(hiEl.value);
+    if (lo > hi) {
+      if (e.target === loEl) { lo = hi; loEl.value = lo; } else { hi = lo; hiEl.value = hi; }
+    }
+    state.priceMin = lo <= 0 ? null : posToPrice(lo);
+    state.priceMax = hi >= STEPS ? null : posToPrice(hi);
+    paintPrice();
     refresh();
+  }
+  $('#priceLo').addEventListener('input', onPriceInput);
+  $('#priceHi').addEventListener('input', onPriceInput);
+
+  $('#gradeList').addEventListener('mouseover', (e) => {
+    const g = e.target.closest('[data-grade]');
+    $('#gradeHint').textContent = g ? gradeInfo[g.dataset.grade] : GRADE_HINT;
   });
+  $('#gradeList').addEventListener('focusin', (e) => {
+    const g = e.target.closest('[data-grade]');
+    if (g) $('#gradeHint').textContent = gradeInfo[g.dataset.grade];
+  });
+  $('#gradeList').addEventListener('mouseleave', () => { $('#gradeHint').textContent = GRADE_HINT; });
 
   $('#inStock').addEventListener('change', (e) => { state.inStock = e.target.checked; refresh(); });
   $('#notOwned').addEventListener('change', (e) => { state.notOwned = e.target.checked; refresh(); });
   $('#resetFilters').addEventListener('click', resetFilters);
 
-  $('#metalChips').addEventListener('click', (e) => {
+  $('#metalList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-metal]');
     if (!b) return;
-    state.metal = b.dataset.metal;
+    const m = b.dataset.metal;
+    state.metalSel.has(m) ? state.metalSel.delete(m) : state.metalSel.add(m);
     refresh();
   });
 
@@ -676,8 +942,9 @@
     if (key === 'period') state.periods.delete(val);
     else if (key === 'grade') state.grades.delete(val);
     else if (key === 'query') { state.query = ''; $('#search').value = ''; }
-    else if (key === 'metal') state.metal = 'all';
-    else if (['yearFrom', 'yearTo', 'priceMax'].includes(key)) state[key] = null;
+    else if (key === 'metal') state.metalSel.delete(val);
+    else if (key === 'price') { state.priceMin = null; state.priceMax = null; }
+    else if (['yearFrom', 'yearTo'].includes(key)) state[key] = null;
     else state[key] = false;
     renderFilters();
     refresh();
@@ -686,9 +953,21 @@
   $('#favBtn').addEventListener('click', () => { state.onlyFav = !state.onlyFav; state.onlyOwned = false; refresh(); });
   $('#collectionBtn').addEventListener('click', () => { state.onlyOwned = !state.onlyOwned; state.onlyFav = false; refresh(); });
 
-  $('#filtersToggle').addEventListener('click', (e) => {
-    const open = $('#filters').classList.toggle('open');
-    e.currentTarget.setAttribute('aria-expanded', String(open));
+  /* На телефоні фільтри — нижня шторка */
+  function setFiltersOpen(open) {
+    $('#filters').classList.toggle('open', open);
+    document.body.classList.toggle('filters-open', open);
+    $('#filtersToggle').setAttribute('aria-expanded', String(open));
+  }
+  $('#filtersToggle').addEventListener('click', () => setFiltersOpen(!$('#filters').classList.contains('open')));
+  $('#filtersApply').addEventListener('click', () => {
+    setFiltersOpen(false);
+    $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#filtersClose').addEventListener('click', () => setFiltersOpen(false));
+  $('#filtersScrim').addEventListener('click', () => setFiltersOpen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#filters').classList.contains('open')) setFiltersOpen(false);
   });
 
   $('#compareClear').addEventListener('click', () => { state.compare.clear(); renderResults(); renderCounters(); });

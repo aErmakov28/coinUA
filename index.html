@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CoinUA — каталог монет, наборів і банкнот</title>
+  <title>Numix — каталог монет, наборів і банкнот</title>
+  <link rel="icon" type="image/svg+xml" href="img/numix-mark.svg">
   <meta name="description" content="Інтернет-магазин монет, наборів монет і банкнот з детальним каталогом, фільтрами та порівнянням.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,14 +25,19 @@
 
   <header class="site-header">
     <div class="container header-top">
-      <a href="./" class="logo">coinUA/<span>atlas</span></a>
+      <a href="./" class="logo">Numi<span>x</span></a>
 
-      <label class="search">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <span class="sr-only">Пошук у каталозі</span>
-        <input id="search" type="search" placeholder="Пошук: «10 гривень», «УНР», код за каталогом…" autocomplete="off">
-        <kbd aria-hidden="true">/</kbd>
-      </label>
+      <div class="search-wrap" id="searchWrap">
+        <form class="search" id="searchForm" role="search">
+          <label class="sr-only" for="search">Пошук у каталозі</label>
+          <input id="search" type="search" placeholder="Пошук: «10 гривень», «УНР», код за каталогом…" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchSuggest">
+          <button type="submit" class="search-btn" aria-label="Шукати">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          </button>
+        </form>
+        <div class="suggest" id="searchSuggest" role="listbox" aria-label="Знайдені товари" hidden></div>
+      </div>
 
       <nav class="account" aria-label="Акаунт">
         <button type="button" class="link-btn" id="collectionBtn" aria-pressed="false">Моя колекція · <span data-count="collection">0</span></button>
@@ -43,9 +49,6 @@
         </button>
         <button type="button" class="btn btn-primary" id="cartBtn">Кошик · <span data-count="cart">0</span></button>
       </nav>
-    </div>
-    <div class="container">
-      <nav class="tabs" aria-label="Категорії" id="tabs"></nav>
     </div>
   </header>
 
@@ -71,22 +74,52 @@
   </section>
 
   <main class="container page" id="catalog">
+    <nav class="cats" aria-label="Категорії" id="tabs"></nav>
+
     <div class="crumbs" id="crumbs">Каталог / Монети</div>
     <div class="page-head">
       <h1><span id="pageTitle">Монети</span> <span class="count" id="resultCount"></span></h1>
-      <button type="button" class="btn btn-outline filters-toggle" id="filtersToggle" aria-expanded="false" aria-controls="filters">Фільтри</button>
+      <button type="button" class="btn btn-outline filters-toggle" id="filtersToggle" aria-expanded="false" aria-controls="filters">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+        Фільтри <span class="filter-count" data-filter-count hidden>0</span>
+      </button>
     </div>
 
     <div class="layout">
+      <div class="filters-scrim" id="filtersScrim" aria-hidden="true"></div>
       <aside class="filters" id="filters" aria-label="Фільтри">
         <div class="filters-head">
-          <b>Фільтри</b>
-          <button type="button" class="link-btn accent" id="resetFilters">Скинути</button>
+          <b>Фільтри <span class="filter-count" data-filter-count hidden>0</span></b>
+          <div class="filters-head-actions">
+            <button type="button" class="link-btn accent" id="resetFilters">Скинути</button>
+            <button type="button" class="icon-btn filters-close" id="filtersClose" aria-label="Закрити фільтри">✕</button>
+          </div>
         </div>
 
+        <fieldset id="metalField">
+          <legend>Метал <span class="legend-note">можна кілька</span></legend>
+          <div id="metalList" class="metal-grid"></div>
+        </fieldset>
+
         <fieldset>
-          <legend>Період</legend>
-          <div id="periodList" class="check-list"></div>
+          <legend>Ціна</legend>
+          <div class="price-filter">
+            <div class="histo" id="priceHisto" aria-hidden="true"></div>
+            <div class="dual-range" id="priceRange">
+              <input type="range" id="priceLo" min="0" max="1000" step="1" value="0" aria-label="Ціна від">
+              <input type="range" id="priceHi" min="0" max="1000" step="1" value="1000" aria-label="Ціна до">
+            </div>
+            <div class="range-values">
+              <output id="priceLoOut" class="range-val"></output>
+              <span aria-hidden="true">—</span>
+              <output id="priceHiOut" class="range-val"></output>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Епоха</legend>
+          <div id="periodList" class="timeline"></div>
         </fieldset>
 
         <fieldset>
@@ -98,23 +131,22 @@
         </fieldset>
 
         <fieldset>
-          <legend>Стан (Шелдон)</legend>
-          <div id="gradeList" class="pill-list"></div>
+          <legend>Стан за Шелдоном</legend>
+          <div id="gradeList" class="grade-scale" role="group" aria-describedby="gradeHint"></div>
+          <p class="grade-hint" id="gradeHint">Що правіше на шкалі, то кращий стан. Наведіть, щоб побачити опис.</p>
         </fieldset>
 
-        <fieldset>
-          <legend>Ціна, ₴</legend>
-          <input type="range" id="priceMax" aria-describedby="priceOut">
-          <output id="priceOut" class="mono small"></output>
-        </fieldset>
+        <div class="switches">
+          <label class="switch"><input type="checkbox" id="inStock" role="switch"><span>Лише в наявності</span></label>
+          <label class="switch"><input type="checkbox" id="notOwned" role="switch"><span>Немає в моїй колекції</span></label>
+        </div>
 
-        <label class="check"><input type="checkbox" id="inStock"> Лише в наявності</label>
-        <label class="check"><input type="checkbox" id="notOwned"> Немає в моїй колекції</label>
+        <button type="button" class="btn btn-primary btn-block filters-apply" id="filtersApply">Показати</button>
       </aside>
 
       <section class="results" id="results" aria-live="polite">
         <div class="toolbar">
-          <div role="group" aria-label="Матеріал" class="chips" id="metalChips"></div>
+          <div id="activeFilters" class="active-filters"></div>
           <div class="toolbar-right">
             <label class="sort">Сортувати
               <select id="sort">
@@ -132,8 +164,6 @@
             </div>
           </div>
         </div>
-
-        <div id="activeFilters" class="active-filters"></div>
         <div id="grid" class="grid"></div>
         <div id="tableWrap" class="table-wrap" hidden>
           <table class="table">
@@ -163,7 +193,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span class="logo">coinUA/<span>atlas</span></span>
+      <span class="logo">Numi<span>x</span></span>
       <span>Демо-версія каталогу · ціни та залишки умовні</span>
     </div>
   </footer>
