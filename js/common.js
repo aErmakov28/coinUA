@@ -257,7 +257,7 @@
       ['Період', period && esc(period.label)],
       ['Рік', `<span class="mono">${it.year}</span>`],
       ['Стан', `<span class="mono">${esc(it.grade)}</span>`],
-      ['Тираж', it.mintage && `<span class="mono">${fmtInt(it.mintage)}</span> шт.`],
+      ['Тираж', it.mintage && `${fmtInt(it.mintage)} шт.`], // без моноширинного шрифту: пробіл між тисячами в ньому завширшки з цифру
       ['Вага / склад', it.weight && it.weight !== '—' && esc(it.weight)],
       ['Розмір', it.diameter && it.diameter !== '—' && esc(it.diameter)],
       ['Гурт', it.edge && it.edge !== '—' && esc(it.edge)],
