@@ -28,6 +28,7 @@
   --on-accent: #03140C;
   --invert-bg: #0B1F16;
   --invert-ink: #F1F7F3;
+  --invert-accent: #4FD69C;   /* акцент на інвертованому (темному) тлі */
   --danger: #C2361F;
   --ok: #087A4C;
   --diff: #E3F5EA;
@@ -73,6 +74,7 @@
   --on-accent: #02140B;
   --invert-bg: #E6F7EE;
   --invert-ink: #0B1F16;
+  --invert-accent: #066640;   /* акцент на інвертованому (світлому) тлі */
   --danger: #FF7A63;
   --ok: #5FD39B;
   --diff: rgba(43, 214, 142, .1);
@@ -330,7 +332,24 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 10px; padding: 0; }
 .check-list { display: flex; flex-direction: column; gap: 2px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 38px; cursor: pointer; border-radius: 10px; }
-.check input, .cmp input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+/* Власні квадратики: системні в темній темі малюються сірими й не пасують до палітри */
+.check input[type="checkbox"], .cmp input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; flex: 0 0 auto;
+  width: 18px; height: 18px; margin: 0; cursor: pointer;
+  display: inline-grid; place-content: center;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 38%, transparent); border-radius: 5px;
+  background: var(--surface);
+  transition: background .15s var(--ease), border-color .15s var(--ease);
+}
+.check input[type="checkbox"]::before, .cmp input[type="checkbox"]::before {
+  content: ''; width: 10px; height: 10px; background: var(--on-accent);
+  clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 19%, 86% 5%, 40% 70%);
+  transform: scale(0); transition: transform .15s var(--ease);
+}
+.check input[type="checkbox"]:checked, .cmp input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.check input[type="checkbox"]:checked::before, .cmp input[type="checkbox"]:checked::before { transform: scale(1); }
+.check input[type="checkbox"]:hover, .cmp input[type="checkbox"]:hover { border-color: var(--accent); }
+.check input[type="checkbox"]:focus-visible, .cmp input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .check .num { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--line-soft); padding: 2px 8px; border-radius: 999px; }
 .range-pair { display: flex; gap: 8px; }
 .range-pair label { flex: 1; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
@@ -489,7 +508,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   backdrop-filter: blur(16px); box-shadow: var(--shadow-lg);
   display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between;
 }
-.compare-inner b { color: var(--accent); }
+.compare-inner b { color: var(--invert-accent); }
 .compare-actions { display: flex; gap: 8px; }
 @keyframes slideUp { from { translate: 0 120%; opacity: 0; } }
 
@@ -610,7 +629,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .tab-label { font-weight: 600; font-size: 15px; letter-spacing: -.01em; line-height: 1.25; }
 .tab-num { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
 .tab[aria-current="page"] { background: var(--invert-bg); color: var(--invert-ink); border-color: transparent; box-shadow: var(--shadow-md); }
-.tab[aria-current="page"] .tab-num { color: color-mix(in srgb, var(--invert-ink) 60%, transparent); }
+.tab[aria-current="page"] .tab-num { color: color-mix(in srgb, var(--invert-ink) 70%, transparent); }
 .tab[aria-current="page"] .tab-visual { background: color-mix(in srgb, var(--invert-ink) 10%, transparent); }
 .tab[aria-current="page"]::after {
   content: ''; position: absolute; right: 14px; top: 14px; width: 8px; height: 8px; border-radius: 50%;

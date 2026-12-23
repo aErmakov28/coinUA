@@ -230,7 +230,10 @@
     BU: 'BU, Brilliant Uncirculated — без обігу, з первісним блиском',
     PROOF: 'PROOF — дзеркальне колекційне карбування'
   };
-  const GRADE_HINT = 'Що правіше на шкалі, то кращий стан. Наведіть, щоб побачити опис.';
+  // На сенсорному екрані навести курсор нема чим — там опис показується після дотику.
+  const GRADE_HINT = 'Що правіше на шкалі, то кращий стан. '
+    + (matchMedia('(hover: hover)').matches ? 'Наведіть, щоб побачити опис.' : 'Торкніться, щоб побачити опис.');
+  $('#gradeHint').textContent = GRADE_HINT;
 
   function activeFilterCount() {
     return state.periods.size + state.grades.size + state.metalSel.size +
@@ -911,6 +914,7 @@
     const v = g.dataset.grade;
     state.grades.has(v) ? state.grades.delete(v) : state.grades.add(v);
     g.setAttribute('aria-pressed', String(state.grades.has(v)));
+    $('#gradeHint').textContent = gradeInfo[v] || GRADE_HINT; // на телефоні — єдиний спосіб побачити опис
     refresh();
   });
 
