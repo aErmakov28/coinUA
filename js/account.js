@@ -1,6 +1,7 @@
-(function () {
+(async function () {
   'use strict';
 
+  await window.CATALOG.ready;
   const Auth = window.Auth;
   const { items, metals } = window.CATALOG;
   const byId = new Map(items.map((it) => [it.id, it]));

@@ -1,6 +1,7 @@
-(function () {
+(async function () {
   'use strict';
 
+  await window.CATALOG.ready; // каталог із Supabase або демо з data.js (див. js/catalog.js)
   const { categories, periods, grades, metals, items } = window.CATALOG;
   const byId = new Map(items.map((it) => [it.id, it]));
   const MAX_COMPARE = 4;
@@ -63,7 +64,9 @@
   };
 
   if (Auth) {
-    Auth.on((user, event) => {
+    let authSeen = false;
+    const onAuth = (user, event) => {
+      authSeen = true;
       if (event === 'data' || event === 'profile') return; // наші власні збереження
       if (user) {
         // Переносимо в акаунт те, що гість встиг додати до входу.
@@ -84,7 +87,10 @@
       }
       refresh();
       if (cartOpen && cartStep === 'checkout') renderCart();
-    });
+    };
+    Auth.on(onAuth);
+    // Каталог міг вантажитися довше, ніж відновлювалася сесія, — тоді подію входу ми пропустили.
+    Auth.ready.then(() => { if (!authSeen && Auth.user) onAuth(Auth.user, 'restore'); });
   }
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -647,7 +653,7 @@
       </form>`;
   }
 
-  function submitOrder(form) {
+  async function submitOrder(form) {
     const pickup = form.delivery.value === 'pickup';
     form.city.required = !pickup;
     form.branch.required = !pickup;
@@ -656,39 +662,56 @@
       const input = form.querySelector(`input[name="${name}"]:checked`);
       return input ? input.parentElement.textContent.trim() : '';
     };
-    const order = {
-      id: 'CU-' + Date.now().toString().slice(-6),
-      date: new Date().toISOString(),
-      status: 'Прийнято',
+    const draft = {
       items: Object.entries(state.cart).map(([id, qty]) => {
         const it = byId.get(id);
         return { id, code: it.code, name: it.name, qty, price: it.price };
       }),
       total: cartTotal(),
+      name: form.name.value.trim(),
+      phone: form.phone.value.trim(),
+      email: form.email.value.trim(),
       delivery: labelOf('delivery'),
       payment: labelOf('pay'),
       address: pickup ? '' : [form.city.value.trim(), form.branch.value.trim()].filter(Boolean).join(', ')
     };
 
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Оформлюємо…';
+    let order;
+    try {
+      order = await Auth.placeOrder(draft);
+    } catch (e) {
+      toast(e.message || 'Не вдалося оформити замовлення');
+      submit.disabled = false;
+      submit.textContent = 'Підтвердити замовлення';
+      return;
+    }
+
     if (loggedIn()) {
-      const d = Auth.user.data || {};
-      const patch = { orders: [order, ...(d.orders || [])].slice(0, 50), contactPhone: form.phone.value.trim() };
+      const patch = { contactPhone: draft.phone };
       if (!pickup && form.saveAddress && form.saveAddress.checked) {
         patch.city = form.city.value.trim();
         patch.branch = form.branch.value.trim();
       }
-      Auth.updateData(patch).catch((e) => toast('Замовлення не збережено в кабінеті: ' + e.message));
+      Auth.updateData(patch).catch((e) => toast('Адресу не збережено в профілі: ' + e.message));
     }
 
+    // Залишки на вітрині зменшуємо одразу, не чекаючи перезавантаження.
+    draft.items.forEach((i) => { const it = byId.get(i.id); if (it) it.stock = Math.max(0, it.stock - i.qty); });
     state.cart = {};
     persist();
     cartStep = 'done';
+    const live = Auth.mode === 'supabase'; // замовлення збережено в базі
     $('#drawerTitle').textContent = 'Дякуємо!';
     $('#cartContent').innerHTML = `
       <div class="success">
         <div class="check-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
-        <h3 style="margin:0;font-size:22px">Замовлення ${order.id} прийнято</h3>
-        <p style="margin:0;color:var(--muted)">Менеджер зателефонує для підтвердження. Це демо-версія: замовлення нікуди не надсилається.</p>
+        <h3 style="margin:0;font-size:22px">Замовлення ${esc(order.id)} прийнято</h3>
+        <p style="margin:0;color:var(--muted)">${live
+          ? 'Менеджер зателефонує для підтвердження.'
+          : 'Менеджер зателефонує для підтвердження. Це демо-версія: замовлення нікуди не надсилається.'}</p>
         ${loggedIn() ? '<a class="btn btn-primary" href="account.html#orders">Мої замовлення</a>' : ''}
         <button type="button" class="btn btn-outline" data-cart="close">Продовжити покупки</button>
       </div>`;

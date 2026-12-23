@@ -5,6 +5,8 @@
  *  - demo     — акаунти в localStorage цього браузера (пароль зберігається як хеш PBKDF2);
  *  - supabase — справжня авторизація Supabase Auth: підтвердження пошти листом,
  *               телефону — SMS-кодом, відновлення пароля, дані між пристроями.
+ *               Обране й колекція — у таблиці user_items, замовлення — в orders
+ *               (схема: supabase/schema.sql); ім’я й адреса — у user_metadata.
  *
  * Публічний API: window.Auth
  *   Auth.ready            — Promise, що завершується після відновлення сесії
@@ -13,7 +15,8 @@
  *   Auth.on(cb)           — підписка на зміну користувача; cb(user, event)
  *   Auth.openDialog(tab)  — відкрити вікно входу ('login' | 'register')
  *   Auth.updateProfile({ name, city, branch })
- *   Auth.updateData(patch) — зберегти дані користувача (обране, колекцію, замовлення)
+ *   Auth.updateData(patch) — зберегти дані користувача (обране, колекцію, адресу)
+ *   Auth.placeOrder(draft) — оформити замовлення (у Supabase — через функцію place_order)
  *   Auth.changePassword(oldPassword, newPassword)
  *   Auth.signOut()
  */
@@ -143,7 +146,8 @@
     [/token has expired|invalid.*otp|otp.*invalid/i, 'Код невірний або застарів'],
     [/rate limit|too many/i, 'Забагато спроб. Спробуйте за кілька хвилин'],
     [/password should be/i, 'Пароль занадто простий'],
-    [/sms|phone provider/i, 'Не вдалося надіслати SMS. Перевірте номер або спробуйте пізніше']
+    [/sms|phone provider/i, 'Не вдалося надіслати SMS. Перевірте номер або спробуйте пізніше'],
+    [/failed to fetch|networkerror|load failed|network request failed/i, 'Немає зв’язку з сервером. Перевірте інтернет і спробуйте ще раз']
   ];
   const translate = (err) => {
     const msg = (err && err.message) || String(err);
@@ -151,29 +155,68 @@
     return new Error(hit ? hit[1] : msg);
   };
 
+  const ORDER_STATUS = { new: 'Прийнято', confirmed: 'Підтверджено', paid: 'Оплачено', shipped: 'Відправлено', delivered: 'Доставлено', cancelled: 'Скасовано' };
+  const orderFromRow = (r) => ({
+    id: 'NX-' + r.number, date: r.created_at, status: ORDER_STATUS[r.status] || r.status,
+    items: r.items, total: r.total, delivery: r.delivery, payment: r.payment, address: r.address
+  });
+
   async function supabaseAdapter(emit) {
     await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
     const client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
     const accountUrl = new URL('account.html', location.href).href;
 
-    const map = (u) => {
-      if (!u) return null;
-      const meta = u.user_metadata || {};
-      const { name, ...data } = meta;
-      return { id: u.id, email: u.email || null, phone: u.phone ? '+' + u.phone.replace(/^\+/, '') : null, name: name || '', createdAt: u.created_at, data };
-    };
     const run = async (p) => { const { data, error } = await p; if (error) throw translate(error); return data; };
 
+    // Обране, колекція й замовлення живуть у таблицях; тут — їхня копія для поточного користувача.
+    let lists = { fav: [], owned: [] };
+    let orders = [];
+    let loadedFor = null;
+
+    async function loadTables(userId) {
+      const [it, ord] = await Promise.all([
+        client.from('user_items').select('kind, product_id').order('created_at'),
+        client.from('orders').select('*').order('created_at', { ascending: false }).limit(50)
+      ]);
+      if (it.error) throw translate(it.error);
+      if (ord.error) throw translate(ord.error);
+      lists = { fav: [], owned: [] };
+      it.data.forEach((r) => { if (lists[r.kind]) lists[r.kind].push(r.product_id); });
+      orders = ord.data.map(orderFromRow);
+      loadedFor = userId;
+    }
+
+    const map = (u) => {
+      if (!u) return null;
+      // fav/owned/orders зі старих версій сайту в метаданих ігноруємо — джерело правди тепер таблиці.
+      const { name, fav, owned, orders: legacyOrders, ...meta } = u.user_metadata || {};
+      const data = { ...meta, fav: [...lists.fav], owned: [...lists.owned], orders: [...orders] };
+      return { id: u.id, email: u.email || null, phone: u.phone ? '+' + u.phone.replace(/^\+/, '') : null, name: name || '', createdAt: u.created_at, data };
+    };
+
+    async function hydrate(u) {
+      if (!u) { lists = { fav: [], owned: [] }; orders = []; loadedFor = null; return null; }
+      if (loadedFor !== u.id) {
+        try { await loadTables(u.id); }
+        catch (e) { console.warn('[Numix] Не вдалося прочитати таблиці Supabase (чи запущено supabase/schema.sql?):', e.message); }
+      }
+      return map(u);
+    }
+
+    const knownProduct = (id) => !window.CATALOG || window.CATALOG.items.some((it) => it.id === id);
+
+    // Supabase радить не звертатися до бази просто з обробника подій — відкладаємо на наступний тік.
     client.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') emit(map(session && session.user), 'recovery');
-      else if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') emit(map(session && session.user), event);
+      const u = session && session.user;
+      if (event === 'PASSWORD_RECOVERY') setTimeout(async () => emit(await hydrate(u), 'recovery'), 0);
+      else if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') setTimeout(async () => emit(await hydrate(u), event), 0);
     });
 
     return {
       mode: 'supabase',
       async restore() {
         const { data } = await client.auth.getSession();
-        return map(data.session && data.session.user);
+        return hydrate(data.session && data.session.user);
       },
       async signUp(login, password, name) {
         const creds = login.type === 'email'
@@ -181,15 +224,15 @@
           : { phone: login.value, password, options: { data: { name } } };
         const data = await run(client.auth.signUp(creds));
         if (!data.session) return { confirm: login.type };
-        return { user: map(data.user) };
+        return { user: await hydrate(data.user) };
       },
       async signIn(login, password) {
         const data = await run(client.auth.signInWithPassword({ [login.type]: login.value, password }));
-        return { user: map(data.user) };
+        return { user: await hydrate(data.user) };
       },
       async verifyOtp(phone, token, purpose) {
         const data = await run(client.auth.verifyOtp({ phone, token, type: 'sms' }));
-        return { user: map(data.user), purpose };
+        return { user: await hydrate(data.user), purpose };
       },
       async resetPassword(login) {
         if (login.type === 'email') {
@@ -201,12 +244,47 @@
       },
       async signOut() { await run(client.auth.signOut()); },
       async update(userId, patch) {
-        const { data: current } = await client.auth.getUser();
-        const meta = { ...((current.user && current.user.user_metadata) || {}) };
-        if (patch.name !== undefined) meta.name = patch.name;
-        if (patch.data) Object.assign(meta, patch.data);
-        const data = await run(client.auth.updateUser({ data: meta }));
-        return map(data.user);
+        const rest = { ...(patch.data || {}) };
+
+        // Обране й колекція → таблиця user_items: додаємо нове, прибираємо зайве.
+        for (const kind of ['fav', 'owned']) {
+          if (!rest[kind]) continue;
+          const want = [...new Set(rest[kind])].filter(knownProduct);
+          const add = want.filter((id) => !lists[kind].includes(id));
+          const del = lists[kind].filter((id) => !want.includes(id));
+          if (del.length) await run(client.from('user_items').delete().eq('kind', kind).in('product_id', del));
+          if (add.length) {
+            await run(client.from('user_items').upsert(add.map((product_id) => ({ kind, product_id })),
+              { onConflict: 'user_id,kind,product_id', ignoreDuplicates: true }));
+          }
+          lists[kind] = want;
+          delete rest[kind];
+        }
+        delete rest.orders; // замовлення створюються лише через placeOrder()
+
+        // Ім’я, адреса, телефон для доставки → user_metadata.
+        let user;
+        if (patch.name !== undefined || Object.keys(rest).length) {
+          const { data: current } = await client.auth.getUser();
+          const { fav, owned, orders: legacyOrders, ...meta } = (current.user && current.user.user_metadata) || {};
+          if (patch.name !== undefined) meta.name = patch.name;
+          Object.assign(meta, rest);
+          user = (await run(client.auth.updateUser({ data: meta }))).user;
+        } else {
+          const { data } = await client.auth.getSession();
+          user = data.session && data.session.user;
+        }
+        return map(user);
+      },
+      async placeOrder(draft) {
+        const row = await run(client.rpc('place_order', {
+          p_items: draft.items.map((i) => ({ id: i.id, qty: i.qty })),
+          p_name: draft.name, p_phone: draft.phone, p_email: draft.email || null,
+          p_delivery: draft.delivery, p_payment: draft.payment, p_address: draft.address || ''
+        }));
+        const order = orderFromRow(Array.isArray(row) ? row[0] : row);
+        if (loadedFor) orders = [order, ...orders].slice(0, 50);
+        return order;
       },
       async changePassword(user, oldPw, newPw, recovery) {
         if (!recovery) {
@@ -236,6 +314,25 @@
     async updateData(patch) {
       if (!Auth.user) return;
       setUser(await adapter.update(Auth.user.id, { data: patch }), 'data');
+    },
+    // draft: { items: [{ id, code, name, qty, price }], total, name, phone, email, delivery, payment, address }
+    async placeOrder(draft) {
+      await Auth.ready;
+      let order;
+      if (adapter.placeOrder) {
+        order = await adapter.placeOrder(draft); // Supabase: ціни й залишки перевіряє база
+      } else {
+        order = {
+          id: 'NX-' + Date.now().toString().slice(-6), date: new Date().toISOString(), status: 'Прийнято',
+          items: draft.items, total: draft.total, delivery: draft.delivery, payment: draft.payment, address: draft.address
+        };
+      }
+      if (Auth.user) {
+        const orders = [order, ...((Auth.user.data || {}).orders || [])].slice(0, 50);
+        if (adapter.placeOrder) setUser({ ...Auth.user, data: { ...Auth.user.data, orders } }, 'data');
+        else await Auth.updateData({ orders });
+      }
+      return order;
     },
     async changePassword(oldPw, newPw) {
       requireUser();
