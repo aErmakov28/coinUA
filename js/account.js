@@ -30,7 +30,10 @@
 
   function cart() { try { return JSON.parse(localStorage.getItem('numix:cart')) || {}; } catch (e) { return {}; } }
   function renderCartCount() {
-    document.getElementById('cartCount').textContent = Object.values(cart()).reduce((a, b) => a + b, 0);
+    const n = Object.values(cart()).reduce((a, b) => a + b, 0);
+    const el = document.getElementById('cartCount');
+    el.textContent = n;
+    el.toggleAttribute('data-zero', !n);
   }
 
   function visual(it) {

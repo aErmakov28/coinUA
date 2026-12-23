@@ -887,4 +887,30 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .account-nav-top { margin-left: auto; }
 @media (max-width: 560px) { .account-nav-top { margin-left: 0; } }
 .account .link-btn { white-space: nowrap; }
-@media (max-width: 560px) { .account .link-btn { font-size: 13px; padding: 0 6px; } }
+
+/* ---------- Кнопки шапки: на телефоні — круглі іконки з лічильником ---------- */
+.hdr-ico { display: none; flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .header-top { gap: 10px 8px; }
+  .logo { font-size: 18px; gap: 8px; }
+  .logo-mark { width: 24px; height: 24px; }
+  .account, .account-nav-top { width: auto; margin-left: auto; justify-content: flex-end; gap: 4px; }
+  .hdr-btn, .account .account-btn, .account .icon-btn {
+    position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0;
+    border-radius: 50%; justify-content: center; flex: 0 0 auto;
+  }
+  .link-btn.hdr-btn { border: 1px solid var(--line); background: var(--glass); }
+  .link-btn.hdr-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; }
+  .hdr-ico { display: block; }
+  .hdr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hdr-count {
+    position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--ink); color: var(--bg); font: 600 11px/18px var(--sans); text-align: center;
+  }
+  .hdr-count[data-zero] { display: none; }
+}
+@media (max-width: 380px) {
+  .account, .account-nav-top { gap: 2px; }
+  .hdr-btn, .account .account-btn, .account .icon-btn { width: 38px; height: 38px; min-height: 38px; }
+  .logo { font-size: 17px; }
+}

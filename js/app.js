@@ -398,9 +398,13 @@
 
   function renderCounters() {
     const cartCount = Object.values(state.cart).reduce((a, b) => a + b, 0);
-    document.querySelectorAll('[data-count="cart"]').forEach((el) => { el.textContent = cartCount; });
-    document.querySelectorAll('[data-count="fav"]').forEach((el) => { el.textContent = state.fav.size; });
-    document.querySelectorAll('[data-count="collection"]').forEach((el) => { el.textContent = state.owned.size; });
+    const setCount = (key, n) => document.querySelectorAll(`[data-count="${key}"]`).forEach((el) => {
+      el.textContent = n;
+      el.toggleAttribute('data-zero', !n); // на телефоні нульовий лічильник ховається
+    });
+    setCount('cart', cartCount);
+    setCount('fav', state.fav.size);
+    setCount('collection', state.owned.size);
     $('#favBtn').setAttribute('aria-pressed', String(state.onlyFav));
     $('#collectionBtn').setAttribute('aria-pressed', String(state.onlyOwned));
     $('#compareBar').hidden = state.compare.size === 0;
@@ -747,6 +751,12 @@
 
   /* ---------- Пошук із підказками ---------- */
   const searchInput = $('#search');
+  // На вузькому екрані довга підказка обрізається — показуємо коротшу
+  const fullPlaceholder = searchInput.placeholder;
+  const narrow = matchMedia('(max-width: 560px)');
+  const fitPlaceholder = () => { searchInput.placeholder = narrow.matches ? 'Пошук: «10 гривень», «УНР»…' : fullPlaceholder; };
+  fitPlaceholder();
+  narrow.addEventListener('change', fitPlaceholder);
   const suggest = $('#searchSuggest');
   const MAX_SUGGEST = 6;
   let suggestIdx = -1;
