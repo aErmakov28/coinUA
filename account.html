@@ -12,8 +12,24 @@
   <meta name="theme-color" content="#F3F0EA" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0D0C0A" media="(prefers-color-scheme: dark)">
   <script>
+    // Перенесення даних зі старих ключів «coinua:*» (до ребрендингу) у «numix:*»
     (function () {
-      var t; try { t = localStorage.getItem('coinua:theme'); } catch (e) {}
+      ['localStorage', 'sessionStorage'].forEach(function (name) {
+        try {
+          var s = window[name];
+          for (var i = s.length - 1; i >= 0; i--) {
+            var k = s.key(i);
+            if (k && k.indexOf('coinua:') === 0) {
+              var nk = 'numix:' + k.slice(7);
+              if (s.getItem(nk) === null) s.setItem(nk, s.getItem(k));
+              s.removeItem(k);
+            }
+          }
+        } catch (e) { /* приватний режим */ }
+      });
+    })();
+    (function () {
+      var t; try { t = localStorage.getItem('numix:theme'); } catch (e) {}
       if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       document.documentElement.dataset.theme = t;
     })();

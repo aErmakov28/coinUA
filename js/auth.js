@@ -20,7 +20,7 @@
 (function () {
   'use strict';
 
-  const cfg = window.COINUA_CONFIG || {};
+  const cfg = window.NUMIX_CONFIG || {};
   const listeners = new Set();
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -57,8 +57,8 @@
 
   /* ---------- Демо-адаптер (localStorage) ---------- */
   function demoAdapter() {
-    const USERS = 'coinua:users';
-    const SESSION = 'coinua:session';
+    const USERS = 'numix:users';
+    const SESSION = 'numix:session';
     const read = () => { try { return JSON.parse(localStorage.getItem(USERS)) || {}; } catch (e) { return {}; } };
     const write = (u) => localStorage.setItem(USERS, JSON.stringify(u));
     const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -225,7 +225,7 @@
   const Auth = {
     user: null,
     mode: cfg.supabaseUrl && cfg.supabaseAnonKey ? 'supabase' : 'demo',
-    recovery: sessionStorage.getItem('coinua:recovery') === '1',
+    recovery: sessionStorage.getItem('numix:recovery') === '1',
     parseLogin, checkPassword, formatPhone, normalizePhone,
     on(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     async updateProfile(patch) {
@@ -243,7 +243,7 @@
       if (err) throw new Error(err);
       await adapter.changePassword(Auth.user, oldPw, newPw, Auth.recovery);
       Auth.recovery = false;
-      sessionStorage.removeItem('coinua:recovery');
+      sessionStorage.removeItem('numix:recovery');
     },
     async signOut() {
       await adapter.signOut();
@@ -256,8 +256,8 @@
 
   function setUser(user, event) {
     Auth.user = user;
-    if (event === 'recovery') { Auth.recovery = true; sessionStorage.setItem('coinua:recovery', '1'); }
-    if (!user) { Auth.recovery = false; sessionStorage.removeItem('coinua:recovery'); }
+    if (event === 'recovery') { Auth.recovery = true; sessionStorage.setItem('numix:recovery', '1'); }
+    if (!user) { Auth.recovery = false; sessionStorage.removeItem('numix:recovery'); }
     listeners.forEach((cb) => { try { cb(user, event); } catch (e) { console.error(e); } });
     renderSlots();
   }
@@ -471,7 +471,7 @@
         if (!/^\d{6}$/.test(code)) { fail('Код складається з 6 цифр'); return; }
         busy(submit, true);
         const res = await adapter.verifyOtp(pending.phone, code, pending.purpose);
-        if (pending.purpose === 'reset') { Auth.recovery = true; sessionStorage.setItem('coinua:recovery', '1'); }
+        if (pending.purpose === 'reset') { Auth.recovery = true; sessionStorage.setItem('numix:recovery', '1'); }
         done(res.user);
         if (pending.purpose === 'reset') location.href = 'account.html#security';
       } else if (kind === 'reset') {

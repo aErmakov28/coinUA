@@ -28,7 +28,7 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
   }
 
-  function cart() { try { return JSON.parse(localStorage.getItem('coinua:cart')) || {}; } catch (e) { return {}; } }
+  function cart() { try { return JSON.parse(localStorage.getItem('numix:cart')) || {}; } catch (e) { return {}; } }
   function renderCartCount() {
     document.getElementById('cartCount').textContent = Object.values(cart()).reduce((a, b) => a + b, 0);
   }
@@ -249,7 +249,7 @@
         if (!it || it.stock < 1) { skipped++; return; }
         c[i.id] = Math.min(it.stock, (c[i.id] || 0) + i.qty);
       });
-      localStorage.setItem('coinua:cart', JSON.stringify(c));
+      localStorage.setItem('numix:cart', JSON.stringify(c));
       if (skipped) toast(skipped + ' поз. немає в наявності — їх не додано');
       setTimeout(() => { location.href = './#cart'; }, skipped ? 1200 : 0);
     }

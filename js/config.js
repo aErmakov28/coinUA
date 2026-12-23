@@ -10,7 +10,7 @@
  * Anon key — публічний ключ, його можна зберігати у фронтенді.
  * Детальніше — у README.md, розділ «Особистий кабінет».
  */
-window.COINUA_CONFIG = {
+window.NUMIX_CONFIG = {
   supabaseUrl: '',
   supabaseAnonKey: ''
 };

@@ -11,11 +11,11 @@
   /* ---------- Збереження ---------- */
   const store = {
     get(key, fallback) {
-      try { const v = localStorage.getItem('coinua:' + key); return v ? JSON.parse(v) : fallback; }
+      try { const v = localStorage.getItem('numix:' + key); return v ? JSON.parse(v) : fallback; }
       catch (e) { return fallback; }
     },
     set(key, value) {
-      try { localStorage.setItem('coinua:' + key, JSON.stringify(value)); } catch (e) { /* приватний режим */ }
+      try { localStorage.setItem('numix:' + key, JSON.stringify(value)); } catch (e) { /* приватний режим */ }
     }
   };
 

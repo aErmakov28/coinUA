@@ -17,7 +17,7 @@
       const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
       const apply = () => {
         root.dataset.theme = next;
-        try { localStorage.setItem('coinua:theme', next); } catch (e) { /* приватний режим */ }
+        try { localStorage.setItem('numix:theme', next); } catch (e) { /* приватний режим */ }
         syncLabel();
       };
       if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
