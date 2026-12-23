@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Numix — каталог монет, наборів і банкнот</title>
   <link rel="icon" type="image/svg+xml" href="img/numix-mark.svg">
+  <link rel="canonical" href="https://aermakov28.github.io/coinUA/">
   <meta name="description" content="Інтернет-магазин монет, наборів монет і банкнот з детальним каталогом, фільтрами та порівнянням.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -197,6 +198,37 @@
     </div>
   </main>
 
+  <section class="container trust" id="authenticity" aria-labelledby="trustTitle">
+    <div class="trust-head">
+      <p class="eyebrow"><i aria-hidden="true"></i> Автентичність</p>
+      <h2 class="trust-title" id="trustTitle">Як ми перевіряємо кожен предмет</h2>
+      <p class="lead">Перш ніж потрапити в каталог, монета чи банкнота проходить чотири етапи. Якщо хоч один викликає сумнів — предмет не продаємо.</p>
+    </div>
+    <ol class="trust-steps">
+      <li class="bento">
+        <span class="trust-num mono">01</span>
+        <h3>Походження</h3>
+        <p>Перевіряємо документи й історію предмета: звідки він, хто володів, чи є сертифікат НБУ або попереднього аукціону.</p>
+      </li>
+      <li class="bento">
+        <span class="trust-num mono">02</span>
+        <h3>Вага й розміри</h3>
+        <p>Зважуємо на ювелірних вагах (0,01 г) і міряємо штангенциркулем. Порівнюємо з каталожними даними — розбіжність понад допуск означає підробку.</p>
+      </li>
+      <li class="bento">
+        <span class="trust-num mono">03</span>
+        <h3>Метал і деталі</h3>
+        <p>Перевіряємо метал і пробу, роздивляємося під лупою гурт, рельєф і дрібні елементи. Для банкнот — папір, водяні знаки й захисні нитки.</p>
+      </li>
+      <li class="bento">
+        <span class="trust-num mono">04</span>
+        <h3>Стан і фото</h3>
+        <p>Визначаємо стан за шкалою Шелдона, фотографуємо аверс і реверс без ретуші. Рідкісні предмети — з висновком незалежного експерта.</p>
+      </li>
+    </ol>
+    <p class="trust-foot">Не влаштує предмет — <a href="returns.html">повернемо гроші</a>. Питання щодо автентичності — <a href="contacts.html">напишіть нам</a>.</p>
+  </section>
+
   <div class="compare-bar" id="compareBar" hidden>
     <div class="container compare-inner">
       <span>Обрано для порівняння: <b class="mono" id="compareCount">0</b> з 4</span>
@@ -210,6 +242,12 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span class="logo"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="10" width="11" height="44" rx="5.5" fill="currentColor"/><rect x="43" y="10" width="11" height="44" rx="5.5" fill="currentColor"/><path d="M15.5 15.5 48.5 48.5" stroke-width="11" stroke-linecap="round" style="stroke: var(--accent)"/></svg><span class="logo-word">numix</span></span>
+      <nav class="footer-nav" aria-label="Покупцям">
+        <a href="delivery.html">Доставка й оплата</a>
+        <a href="returns.html">Повернення</a>
+        <a href="./#authenticity">Автентичність</a>
+        <a href="contacts.html">Контакти</a>
+      </nav>
       <span>Демо-версія каталогу · ціни та залишки умовні</span>
     </div>
   </footer>
@@ -246,6 +284,8 @@
   <script src="js/config.js"></script>
   <script src="js/catalog.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/novaposhta.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/app.js"></script>
 </body>

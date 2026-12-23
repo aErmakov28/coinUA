@@ -17,6 +17,10 @@
  *   Auth.updateProfile({ name, city, branch })
  *   Auth.updateData(patch) — зберегти дані користувача (обране, колекцію, адресу)
  *   Auth.placeOrder(draft) — оформити замовлення (у Supabase — через функцію place_order)
+ *   Auth.startPayment(order) — посилання на онлайн-оплату Monobank або null
+ *   Auth.subscribeStock(productId, contact) — «Повідомити, коли з’явиться»
+ *   Auth.isSubscribed(productId)
+ *   Auth.listReviews(productId) / Auth.addReview(productId, { rating, text, photos })
  *   Auth.changePassword(oldPassword, newPassword)
  *   Auth.signOut()
  */
@@ -123,9 +127,42 @@
       async resetPassword() {
         throw new Error('У демо-режимі відновлення пароля недоступне: акаунти зберігаються лише в цьому браузері.');
       },
-      async verifyOtp() { throw new Error('У демо-режимі підтвердження не потрібне'); }
+      async verifyOtp() { throw new Error('У демо-режимі підтвердження не потрібне'); },
+
+      // Підписки й відгуки в демо живуть лише в цьому браузері.
+      async subscribeStock(productId, contact) {
+        const list = readJson('numix:stock-alerts', []);
+        if (!list.some((a) => a.productId === productId && a.contact === contact)) {
+          list.push({ productId, contact, createdAt: new Date().toISOString() });
+          writeJson('numix:stock-alerts', list);
+        }
+      },
+      async listReviews(productId, user) {
+        const all = readJson('numix:reviews', {});
+        return (all[productId] || []).map((r) => ({ ...r, mine: !!user && r.userId === user.id }));
+      },
+      async addReview(productId, user, review) {
+        const all = readJson('numix:reviews', {});
+        const photos = await Promise.all(review.photos.map(blobToDataUrl));
+        const row = {
+          id: 'r_' + Date.now().toString(36), userId: user.id, name: review.name, rating: review.rating, text: review.text,
+          photos, date: new Date().toISOString(), verified: ((user.data || {}).orders || []).some((o) => o.items.some((i) => i.id === productId)),
+          pending: true
+        };
+        all[productId] = [row, ...(all[productId] || [])];
+        if (!writeJson('numix:reviews', all)) throw new Error('Не вистачає місця в браузері для фото. Додайте менше фото.');
+      }
     };
   }
+
+  function readJson(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
+  function writeJson(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
+  const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Не вдалося прочитати фото'));
+    r.readAsDataURL(blob);
+  });
 
   /* ---------- Supabase-адаптер ---------- */
   function loadScript(src) {
@@ -157,7 +194,7 @@
 
   const ORDER_STATUS = { new: 'Прийнято', confirmed: 'Підтверджено', paid: 'Оплачено', shipped: 'Відправлено', delivered: 'Доставлено', cancelled: 'Скасовано' };
   const orderFromRow = (r) => ({
-    id: 'NX-' + r.number, date: r.created_at, status: ORDER_STATUS[r.status] || r.status,
+    id: 'NX-' + r.number, uuid: r.id, date: r.created_at, status: ORDER_STATUS[r.status] || r.status,
     items: r.items, total: r.total, delivery: r.delivery, payment: r.payment, address: r.address
   });
 
@@ -280,11 +317,52 @@
         const row = await run(client.rpc('place_order', {
           p_items: draft.items.map((i) => ({ id: i.id, qty: i.qty })),
           p_name: draft.name, p_phone: draft.phone, p_email: draft.email || null,
-          p_delivery: draft.delivery, p_payment: draft.payment, p_address: draft.address || ''
+          p_delivery: draft.delivery, p_payment: draft.payment, p_address: draft.address || '',
+          p_pay_method: draft.payMethod || 'card'
         }));
         const order = orderFromRow(Array.isArray(row) ? row[0] : row);
         if (loadedFor) orders = [order, ...orders].slice(0, 50);
         return order;
+      },
+      async startPayment(order) {
+        if (!cfg.onlinePayments || !order.uuid) return null;
+        const back = new URL('./', location.href);
+        back.searchParams.set('payment', order.id);
+        const { data, error } = await client.functions.invoke('create-payment', {
+          body: { order_id: order.uuid, return_url: back.href }
+        });
+        if (error) throw new Error('Не вдалося створити оплату. Менеджер надішле посилання на оплату.');
+        return data && data.pageUrl ? data.pageUrl : null;
+      },
+      async subscribeStock(productId, contact) {
+        const { error } = await client.from('stock_alerts').insert({ product_id: productId, contact });
+        if (error && error.code !== '23505') throw translate(error); // 23505 — вже підписані
+      },
+      async listReviews(productId) {
+        const rows = await run(client.from('reviews')
+          .select('id, user_id, author_name, rating, body, photos, status, verified, created_at')
+          .eq('product_id', productId).neq('status', 'rejected')
+          .order('created_at', { ascending: false }).limit(100));
+        const { data } = await client.auth.getSession();
+        const uid = data.session && data.session.user.id;
+        const bucket = client.storage.from('review-photos');
+        return rows.map((r) => ({
+          id: r.id, name: r.author_name, rating: r.rating, text: r.body, date: r.created_at, verified: r.verified,
+          photos: (r.photos || []).map((p) => bucket.getPublicUrl(p).data.publicUrl),
+          pending: r.status !== 'approved', mine: !!uid && r.user_id === uid
+        }));
+      },
+      async addReview(productId, user, review) {
+        const bucket = client.storage.from('review-photos');
+        const paths = [];
+        for (const blob of review.photos) {
+          const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+          await run(bucket.upload(path, blob, { contentType: 'image/jpeg', upsert: false }));
+          paths.push(path);
+        }
+        await run(client.from('reviews').insert({
+          product_id: productId, rating: review.rating, body: review.text, author_name: review.name, photos: paths
+        }));
       },
       async changePassword(user, oldPw, newPw, recovery) {
         if (!recovery) {
@@ -333,6 +411,45 @@
         else await Auth.updateData({ orders });
       }
       return order;
+    },
+    // Посилання на сторінку оплати Monobank (лише в режимі Supabase з увімкненою онлайн-оплатою).
+    async startPayment(order) {
+      await Auth.ready;
+      return adapter.startPayment ? adapter.startPayment(order) : null;
+    },
+    async subscribeStock(productId, raw) {
+      await Auth.ready;
+      const v = String(raw || '').trim();
+      let contact;
+      if (v.includes('@')) {
+        if (!EMAIL_RE.test(v)) throw new Error('Перевірте адресу пошти');
+        contact = v.toLowerCase();
+      } else {
+        contact = normalizePhone(v);
+        if (!contact) throw new Error('Вкажіть пошту або номер у форматі +380 XX XXX XX XX');
+      }
+      await adapter.subscribeStock(productId, contact);
+      const mine = readJson('numix:subscribed', []);
+      if (!mine.includes(productId)) { mine.push(productId); writeJson('numix:subscribed', mine); }
+      return contact;
+    },
+    isSubscribed(productId) { return readJson('numix:subscribed', []).includes(productId); },
+    async listReviews(productId) {
+      await Auth.ready;
+      return adapter.listReviews(productId, Auth.user);
+    },
+    // review: { rating: 1..5, text, photos: Blob[] (уже стиснені JPEG) }
+    async addReview(productId, review) {
+      await Auth.ready;
+      requireUser();
+      const rating = Math.round(Number(review.rating));
+      const text = String(review.text || '').trim();
+      if (!(rating >= 1 && rating <= 5)) throw new Error('Поставте оцінку від 1 до 5 зірок');
+      if (text.length < 10) throw new Error('Напишіть хоча б кілька слів — від 10 символів');
+      if (text.length > 2000) throw new Error('Відгук задовгий — до 2000 символів');
+      const photos = (review.photos || []).slice(0, 3);
+      const name = (Auth.user.name || '').trim().split(/\s+/).slice(0, 2).join(' ') || 'Покупець';
+      await adapter.addReview(productId, Auth.user, { rating, text, photos, name });
     },
     async changePassword(oldPw, newPw) {
       requireUser();

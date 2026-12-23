@@ -21,7 +21,9 @@
     year: r.year, grade: r.grade, price: r.price, stock: r.stock,
     weight: r.weight, diameter: r.diameter, edge: r.edge, desc: r.description,
     ...(r.hue != null ? { hue: r.hue } : {}),
-    ...(r.image ? { image: r.image } : {})
+    ...(r.image ? { image: r.image } : {}),
+    ...(r.image_back ? { imageBack: r.image_back } : {}),
+    ...(r.series ? { series: r.series } : {})
   });
 
   async function load() {

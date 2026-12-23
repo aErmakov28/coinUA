@@ -16,5 +16,25 @@
  */
 window.NUMIX_CONFIG = {
   supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseAnonKey: '',
+
+  // Онлайн-оплата Monobank. Увімкніть (true) лише після того, як розгорнете функції
+  // supabase/functions/create-payment і monobank-webhook (див. README, «Онлайн-оплата»).
+  // Токен Monobank зберігається в секретах Supabase, а НЕ тут.
+  onlinePayments: false,
+
+  // Ключ API Нової Пошти — необов’язковий: пошук міст і відділень працює й без нього.
+  novaPoshtaKey: '',
+
+  // Контакти магазину: показуються на сторінці «Контакти» і в підвалі сайту.
+  // Порожні поля не показуються.
+  shop: {
+    phone: '',          // '+380 44 123 45 67'
+    email: '',          // 'hello@numix.ua'
+    telegram: '',       // 'numix_shop' — без @
+    viber: '',          // '+380441234567'
+    address: '',        // 'Київ, вул. Хрещатик, 1, офіс 10'
+    hours: '',          // 'Пн–Пт 10:00–19:00, Сб 11:00–16:00'
+    company: ''         // 'ФОП Прізвище І. П., ЄДРПОУ 1234567890'
+  }
 };

@@ -37,12 +37,30 @@
     el.toggleAttribute('data-zero', !n);
   }
 
-  function visual(it) {
-    if (it.image) return `<img src="${esc(it.image)}" alt="" loading="lazy">`;
-    if (it.cat === 'banknotes') return `<div class="note" style="--h:${Number(it.hue) || 40}"></div>`;
-    if (it.cat === 'sets') return `<div class="set">${'<i></i>'.repeat(6)}</div>`;
-    if (it.cat === 'accessories') return '<div class="album"></div>';
-    return `<div class="coin ${it.metal === 'mixed' ? 'silver' : esc(it.metal)}"></div>`;
+  const visual = (it) => window.Numix.visual(it);
+  const productUrl = window.Numix.productUrl;
+
+  // Прогрес по серіях: скільки предметів кожної серії вже в колекції.
+  function seriesProgressHtml(ownedIds) {
+    const owned = new Set(ownedIds);
+    const names = [...new Set(items.filter((it) => it.series).map((it) => it.series))];
+    if (!names.length) return '';
+    const rows = names.map((name) => {
+      const list = items.filter((it) => it.series === name);
+      const have = list.filter((it) => owned.has(it.id)).length;
+      return { name, have, total: list.length };
+    }).sort((a, b) => b.have / b.total - a.have / a.total || a.name.localeCompare(b.name, 'uk'));
+    return `
+      <div class="series-overview">
+        <h3>Серії</h3>
+        <ul>${rows.map((r) => `
+          <li>
+            <div class="series-head"><b>${esc(r.name)}</b><span class="series-count"><b class="mono">${r.have}</b> з <b class="mono">${r.total}</b></span></div>
+            <div class="series-bar" role="progressbar" aria-label="Серія «${esc(r.name)}»" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.have}"><i style="width:${Math.round((r.have / r.total) * 100)}%"></i></div>
+            <a class="link-btn accent" href="${window.Numix.seriesUrl(r.name)}">${r.have === r.total ? 'Серію зібрано ✓' : 'Чого бракує →'}</a>
+          </li>`).join('')}
+        </ul>
+      </div>`;
   }
 
   const current = () => {
@@ -118,15 +136,17 @@
   function listHtml(u, key, title, emptyText) {
     const ids = (u.data && u.data[key]) || [];
     const list = ids.map((id) => byId.get(id)).filter(Boolean);
+    const series = key === 'owned' ? seriesProgressHtml(ids) : '';
     if (!list.length) {
-      return `<h2>${title}</h2><div class="empty"><p>${emptyText}</p><a class="btn btn-primary" href="./">Перейти до каталогу</a></div>`;
+      return `<h2>${title}</h2><div class="empty"><p>${emptyText}</p><a class="btn btn-primary" href="./">Перейти до каталогу</a></div>${series}`;
     }
     return `<h2>${title} <span class="count">${list.length}</span></h2>
+      ${series}
       <div class="grid">${list.map((it) => `
         <article class="card">
-          <div class="card-media" style="cursor:default">${visual(it)}</div>
+          <a class="card-media" href="${productUrl(it.id)}" aria-label="Сторінка товару: ${esc(it.name)}">${visual(it)}</a>
           <div class="card-meta"><span>${esc(it.code)}</span><span>${esc(it.grade)}</span></div>
-          <h3>${esc(it.name)}</h3>
+          <h3><a href="${productUrl(it.id)}">${esc(it.name)}</a></h3>
           <dl class="specs"><dt>Матеріал</dt><dd>${esc(metals[it.metal])}</dd><dt>Рік</dt><dd class="mono">${it.year}</dd></dl>
           <div class="card-foot"><span class="price">${money(it.price)}</span></div>
           <button type="button" class="btn btn-outline" data-remove-${key}="${it.id}">Прибрати</button>

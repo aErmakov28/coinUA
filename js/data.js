@@ -2,6 +2,10 @@
  * Демо-каталог Numix.
  * Ціни, залишки й характеристики — приклад для розробки інтерфейсу.
  * Замініть їх реальними даними (або підвантажуйте з API) перед запуском.
+ *
+ * Необов’язкові поля товару:
+ *   image, imageBack — фото аверсу й реверсу (шлях або URL); без них малюється умовне зображення;
+ *   series           — назва серії: на сторінці товару показується прогрес «у колекції 2 з 5».
  */
 window.CATALOG = {
   categories: [
@@ -32,12 +36,20 @@ window.CATALOG = {
     { id: 'c03', code: 'UA-IN-0007', cat: 'coins', name: 'Інвестиційна монета, 1 унція', metal: 'gold', period: 'ua', year: 2024, grade: 'BU', price: 118500, stock: 2, weight: '31,1 г', diameter: '32 мм', edge: 'Рифлений', desc: 'Інвестиційна золота монета 999,9 проби. Ціна залежить від курсу металу.' },
     { id: 'c04', code: 'UA-OB-1996', cat: 'coins', name: 'Обігова монета 1 гривня', metal: 'steel', period: 'ua', year: 1996, grade: 'XF', price: 95, stock: 12, weight: '7,1 г', diameter: '26 мм', edge: 'Гладкий', desc: 'Монета першого року випуску гривні, незначні сліди обігу.' },
     { id: 'c05', code: 'UA-PM-0301', cat: 'coins', name: 'Пам’ятна монета 20 гривень', metal: 'silver', period: 'ua', year: 2019, grade: 'PROOF', price: 4200, stock: 1, weight: '62,2 г', diameter: '50 мм', edge: 'Гладкий', desc: 'Велика срібна монета, якість карбування PROOF.' },
-    { id: 'c06', code: 'UA-PM-0275', cat: 'coins', name: 'Пам’ятна монета 2 гривні', metal: 'cuni', period: 'ua', year: 2017, grade: 'UNC', price: 120, stock: 30, weight: '12,8 г', diameter: '31 мм', edge: 'Рифлений', desc: 'Нейзильбер, серія «Видатні особистості».' },
+    { id: 'c06', code: 'UA-PM-0275', cat: 'coins', name: 'Пам’ятна монета 2 гривні', metal: 'cuni', period: 'ua', year: 2017, grade: 'UNC', price: 120, stock: 30, weight: '12,8 г', diameter: '31 мм', edge: 'Рифлений', series: 'Видатні особистості', desc: 'Нейзильбер, серія «Видатні особистості».' },
     { id: 'c07', code: 'UA-PM-0102', cat: 'coins', name: 'Пам’ятна монета 100 гривень', metal: 'gold', period: 'ua', year: 2008, grade: 'PROOF', price: 96000, stock: 0, weight: '17,28 г', diameter: '25 мм', edge: 'Рифлений', desc: 'Золота пам’ятна монета. Наразі немає в наявності — підпишіться на сповіщення.' },
     { id: 'c08', code: 'UA-OB-2020', cat: 'coins', name: 'Обігова монета 10 гривень', metal: 'steel', period: 'ua', year: 2020, grade: 'UNC', price: 40, stock: 50, weight: '6,4 г', diameter: '26 мм', edge: 'Переривчасто рифлений', desc: 'Монета нового зразка в стані UNC.' },
     { id: 'c09', code: 'RUS-SR-0010', cat: 'coins', name: 'Срібник Володимира', metal: 'silver', period: 'rus', year: 990, grade: 'VF', price: 285000, stock: 1, weight: '2,9 г', diameter: '27 мм', edge: '—', desc: 'Одна з перших монет Київської держави, з експертним висновком.' },
     { id: 'c10', code: 'SU-JR-1965', cat: 'coins', name: 'Ювілейний рубль', metal: 'cuni', period: 'ussr', year: 1965, grade: 'AU', price: 150, stock: 8, weight: '12,8 г', diameter: '31 мм', edge: 'Гуртовий напис', desc: 'Ювілейна монета радянського періоду.' },
     { id: 'c11', code: 'SU-KP-1961', cat: 'coins', name: 'Монета 20 копійок', metal: 'cuni', period: 'ussr', year: 1961, grade: 'XF', price: 35, stock: 40, weight: '3,4 г', diameter: '21,8 мм', edge: 'Рифлений', desc: 'Перший рік після грошової реформи 1961 року.' },
+    { id: 'c12', code: 'UA-FF-0501', cat: 'coins', name: 'Монета «Рись звичайна», 5 гривень', metal: 'cuni', period: 'ua', year: 2021, grade: 'UNC', price: 160, stock: 7, weight: '16,54 г', diameter: '35 мм', edge: 'Рифлений', series: 'Флора і фауна', desc: 'Пам’ятна монета з нейзильберу в капсулі.' },
+    { id: 'c13', code: 'UA-FF-0502', cat: 'coins', name: 'Монета «Пугач», 5 гривень', metal: 'cuni', period: 'ua', year: 2021, grade: 'UNC', price: 150, stock: 0, weight: '16,54 г', diameter: '35 мм', edge: 'Рифлений', series: 'Флора і фауна', desc: 'Пам’ятна монета з нейзильберу. Наразі немає в наявності.' },
+    { id: 'c14', code: 'UA-FF-0203', cat: 'coins', name: 'Монета «Тюльпан Шренка», 2 гривні', metal: 'cuni', period: 'ua', year: 2022, grade: 'UNC', price: 110, stock: 12, weight: '12,8 г', diameter: '31 мм', edge: 'Рифлений', series: 'Флора і фауна', desc: 'Пам’ятна монета з кольоровим друком.' },
+    { id: 'c15', code: 'UA-VO-0221', cat: 'coins', name: 'Монета «Леся Українка», 2 гривні', metal: 'cuni', period: 'ua', year: 2021, grade: 'UNC', price: 120, stock: 9, weight: '12,8 г', diameter: '31 мм', edge: 'Рифлений', series: 'Видатні особистості', desc: 'Пам’ятна монета з нейзильберу.' },
+    { id: 'c16', code: 'UA-VO-0216', cat: 'coins', name: 'Монета «Іван Франко», 2 гривні', metal: 'cuni', period: 'ua', year: 2016, grade: 'UNC', price: 130, stock: 5, weight: '12,8 г', diameter: '31 мм', edge: 'Рифлений', series: 'Видатні особистості', desc: 'Пам’ятна монета з нейзильберу.' },
+    { id: 'c17', code: 'UA-ZSU-1022', cat: 'coins', name: 'Монета «Сили територіальної оборони», 10 гривень', metal: 'steel', period: 'ua', year: 2022, grade: 'UNC', price: 45, stock: 40, weight: '6,4 г', diameter: '26 мм', edge: 'Переривчасто рифлений', series: 'Збройні Сили України', desc: 'Обігова пам’ятна монета в стані UNC.' },
+    { id: 'c18', code: 'UA-ZSU-1020', cat: 'coins', name: 'Монета «Десантно-штурмові війська», 10 гривень', metal: 'steel', period: 'ua', year: 2020, grade: 'UNC', price: 45, stock: 0, weight: '6,4 г', diameter: '26 мм', edge: 'Переривчасто рифлений', series: 'Збройні Сили України', desc: 'Обігова пам’ятна монета в стані UNC. Наразі немає в наявності.' },
+    { id: 'c19', code: 'UA-ZSU-1021', cat: 'coins', name: 'Монета «Військово-морські сили», 10 гривень', metal: 'steel', period: 'ua', year: 2021, grade: 'UNC', price: 45, stock: 22, weight: '6,4 г', diameter: '26 мм', edge: 'Переривчасто рифлений', series: 'Збройні Сили України', desc: 'Обігова пам’ятна монета в стані UNC.' },
 
     { id: 's01', code: 'UA-NB-2024', cat: 'sets', name: 'Річний набір обігових монет 2024', metal: 'mixed', period: 'ua', year: 2024, grade: 'UNC', price: 650, stock: 15, weight: '6 монет', diameter: '—', edge: '—', desc: 'Набір усіх обігових монет року у пластиковому планшеті.' },
     { id: 's02', code: 'UA-NB-FF12', cat: 'sets', name: 'Серія «Флора і фауна» в альбомі', metal: 'cuni', period: 'ua', year: 2021, grade: 'UNC', price: 2400, stock: 3, weight: '12 монет', diameter: '—', edge: '—', desc: 'Повна серія пам’ятних монет у фірмовому альбомі.' },

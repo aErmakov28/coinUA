@@ -8,6 +8,7 @@
   const fmt = new Intl.NumberFormat('uk-UA');
   const money = (n) => fmt.format(n) + ' ₴';
   const $ = (sel, root = document) => root.querySelector(sel);
+  const N = window.Numix; // спільні частини: галерея, серії, «Повідомити» (js/common.js)
 
   /* ---------- Збереження ---------- */
   const store = {
@@ -40,8 +41,18 @@
     compare: new Set(),
     cart: store.get('cart', {}),
     fav: new Set(store.get('fav', [])),
-    owned: new Set(store.get('owned', []))
+    owned: new Set(store.get('owned', [])),
+    series: null
   };
+
+  // Посилання на каталог можуть містити параметри: ?cat=sets, ?series=…, ?q=…
+  const params = new URLSearchParams(location.search);
+  if (categories.some((c) => c.id === params.get('cat'))) state.cat = params.get('cat');
+  if (params.get('series') && items.some((it) => it.series === params.get('series'))) {
+    state.series = params.get('series');
+    state.cat = items.find((it) => it.series === state.series).cat;
+  }
+  if (params.get('q')) state.query = params.get('q').slice(0, 80);
 
   /* Обране та колекція: у гостя — в localStorage, у користувача — в його акаунті. */
   const Auth = window.Auth;
@@ -95,16 +106,8 @@
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  /* ---------- Зображення предметів (CSS-заглушки до появи фото) ---------- */
-  function visual(it) {
-    if (it.image) return `<img src="${esc(it.image)}" alt="" loading="lazy">`;
-    switch (it.cat) {
-      case 'banknotes': return `<div class="note" style="--h:${Number(it.hue) || 40}"></div>`;
-      case 'sets': return `<div class="set">${'<i></i>'.repeat(6)}</div>`;
-      case 'accessories': return '<div class="album"></div>';
-      default: return `<div class="coin ${it.metal === 'mixed' ? 'silver' : esc(it.metal)}"></div>`;
-    }
-  }
+  /* ---------- Зображення предметів (фото або CSS-заглушки) ---------- */
+  const visual = (it) => N.visual(it);
 
   const heartSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
 
@@ -113,7 +116,7 @@
   function searchHit(it, q) {
     const cat = categories.find((c) => c.id === it.cat);
     const period = periods.find((p) => p.id === it.period);
-    const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc, cat && cat.label, cat && cat.title, period && period.label]
+    const hay = [it.name, it.code, it.year, metals[it.metal], it.grade, it.desc, it.series, cat && cat.label, cat && cat.title, period && period.label]
       .join(' ').toLowerCase();
     return words(q).every((w) => hay.includes(w));
   }
@@ -140,6 +143,7 @@
   function matches(it, skip) {
     if (it.cat !== state.cat) return false;
     if (state.query && !searchHit(it, state.query)) return false;
+    if (state.series && it.series !== state.series) return false;
     if (skip !== 'period' && state.periods.size && !state.periods.has(it.period)) return false;
     if (state.yearFrom != null && it.year < state.yearFrom) return false;
     if (state.yearTo != null && it.year > state.yearTo) return false;
@@ -322,6 +326,7 @@
   function renderActiveFilters() {
     const tags = [];
     if (state.query) tags.push(['query', `«${state.query}»`]);
+    if (state.series) tags.push(['series', `Серія «${state.series}»`]);
     state.periods.forEach((p) => tags.push(['period:' + p, periods.find((x) => x.id === p).label]));
     if (state.yearFrom != null) tags.push(['yearFrom', 'від ' + state.yearFrom]);
     if (state.yearTo != null) tags.push(['yearTo', 'до ' + state.yearTo]);
@@ -351,7 +356,7 @@
           ${owned ? '<span class="badge owned">У колекції</span>' : ''}
         </button>
         <div class="card-meta"><span>${esc(it.code)}</span><span>${esc(it.grade)}</span></div>
-        <h3><button type="button" data-action="open" data-id="${it.id}">${esc(it.name)}</button></h3>
+        <h3><a href="${N.productUrl(it.id)}" data-action="open" data-id="${it.id}">${esc(it.name)}</a></h3>
         <dl class="specs">
           <dt>Матеріал</dt><dd>${esc(metals[it.metal])}</dd>
           <dt>Рік</dt><dd class="mono">${it.year}</dd>
@@ -374,7 +379,7 @@
       <tr>
         <td><div class="thumb-cell"><div class="thumb">${visual(it)}</div></div></td>
         <td class="mono">${esc(it.code)}</td>
-        <td><button type="button" class="name-btn" data-action="open" data-id="${it.id}">${esc(it.name)}</button></td>
+        <td><a class="name-btn" href="${N.productUrl(it.id)}" data-action="open" data-id="${it.id}">${esc(it.name)}</a></td>
         <td>${esc(metals[it.metal])}</td>
         <td class="mono">${it.year}</td>
         <td class="mono">${esc(it.grade)}</td>
@@ -457,6 +462,19 @@
     toast('Додано в кошик: ' + it.name);
     refresh();
     if (cartOpen) renderCart();
+    if (productDialog.open) openProduct(productDialog.dataset.id);
+  }
+
+  // «Додати відсутні в кошик» для серії
+  function buySeries(name) {
+    const it = items.find((x) => x.series === name);
+    const missing = N.seriesMissing(N.seriesItems(items, it), state.owned, state.cart);
+    if (!missing.length) return;
+    missing.forEach((x) => { state.cart[x.id] = 1; });
+    persist();
+    toast(`Додано в кошик: ${missing.length} ${plural(missing.length, ['предмет', 'предмети', 'предметів'])} із серії`);
+    refresh();
+    if (productDialog.open) openProduct(productDialog.dataset.id);
   }
 
   function toggleFav(id) {
@@ -469,6 +487,7 @@
     state.owned.has(id) ? state.owned.delete(id) : state.owned.add(id);
     persist();
     refresh();
+    if (productDialog.open) openProduct(productDialog.dataset.id);
   }
 
   function toggleCompare(id, input) {
@@ -491,13 +510,18 @@
     const out = it.stock < 1;
     const owned = state.owned.has(id);
     const fav = state.fav.has(id);
+    const subscribed = out && Auth && Auth.isSubscribed(id);
+    const prevSide = productDialog.open && $('#productBody [data-side]:not([hidden])');
     $('#productBody').innerHTML = `
       <div class="dialog-head">
         <span class="crumbs" style="margin:0">${esc(cat.label)} / ${esc(it.code)}</span>
-        <button type="button" class="icon-btn" data-close aria-label="Закрити">✕</button>
+        <div class="dialog-head-actions">
+          <a class="btn btn-outline btn-sm" href="${N.productUrl(id)}">Сторінка товару</a>
+          <button type="button" class="icon-btn" data-close aria-label="Закрити">✕</button>
+        </div>
       </div>
       <div class="pd">
-        <div class="pd-media big">${visual(it)}</div>
+        <div class="pd-gallery">${N.gallery(it)}</div>
         <div class="pd-info">
           <h2 id="pdTitle">${esc(it.name)}</h2>
           <p style="margin:0;color:var(--muted)">${esc(it.desc)}</p>
@@ -514,13 +538,18 @@
           <div class="${out ? 'stock-no' : 'stock-ok'}">${out ? 'Немає в наявності' : 'В наявності: ' + it.stock + ' шт.'}</div>
           <div class="pd-actions">
             ${out
-              ? `<button type="button" class="btn btn-primary" data-action="notify" data-id="${id}">Повідомити про надходження</button>`
-              : `<button type="button" class="btn btn-primary" data-action="cart" data-id="${id}">Додати в кошик</button>`}
+              ? `<button type="button" class="btn btn-primary" data-action="notify" data-id="${id}">${subscribed ? '✓ Ви підписані на сповіщення' : 'Повідомити про надходження'}</button>`
+              : `<button type="button" class="btn btn-primary" data-action="cart" data-id="${id}">${state.cart[id] ? 'У кошику · ' + state.cart[id] + ' — додати ще' : 'Додати в кошик'}</button>`}
             <button type="button" class="btn btn-outline" data-action="fav" data-id="${id}" aria-pressed="${fav}">${fav ? 'В обраному' : 'В обране'}</button>
           </div>
           <label class="check"><input type="checkbox" data-action="owned" data-id="${id}" ${owned ? 'checked' : ''}> Є в моїй колекції</label>
         </div>
-      </div>`;
+      </div>
+      ${N.seriesBlock(it, items, state.owned, state.cart)}`;
+    // Після оновлення картки (кошик, колекція) лишаємо ту сторону монети, яку роздивлялися.
+    const sideBtn = prevSide && productDialog.dataset.id === id && $(`#productBody [data-side-btn="${prevSide.dataset.side}"]`);
+    if (sideBtn) sideBtn.click();
+    productDialog.dataset.id = id;
     if (!productDialog.open) productDialog.showModal();
   }
 
@@ -640,13 +669,20 @@
           <label class="radio"><input type="radio" name="delivery" value="pickup"> Самовивіз із шоуруму</label>
         </fieldset>
         <div id="addressFields" class="form">
-          <label class="field">Місто<input name="city" required autocomplete="address-level2" placeholder="Київ" value="${esc(d.city || '')}"></label>
-          <label class="field">Відділення або адреса<input name="branch" required placeholder="№ відділення" value="${esc(d.branch || '')}"></label>
+          <label class="field">Місто
+            <input name="city" required autocomplete="off" list="npCities" placeholder="Почніть вводити: Київ, Львів…" value="${esc(d.city || '')}">
+            <datalist id="npCities"></datalist>
+          </label>
+          <label class="field"><span data-branch-label>Відділення або поштомат</span>
+            <input name="branch" required autocomplete="off" list="npBranches" placeholder="Номер або вулиця" value="${esc(d.branch || '')}">
+            <datalist id="npBranches"></datalist>
+          </label>
+          <span class="hint" data-np-hint>Підказуємо міста й відділення Нової Пошти.</span>
           ${u ? '<label class="check"><input type="checkbox" name="saveAddress" checked> Зберегти адресу в профілі</label>' : ''}
         </div>
         <fieldset class="radio-group">
           <legend>Оплата</legend>
-          <label class="radio"><input type="radio" name="pay" value="card" checked> Карткою онлайн / Apple Pay / Google Pay</label>
+          <label class="radio"><input type="radio" name="pay" value="card" checked> ${ONLINE_PAY ? 'Карткою онлайн — Monobank, Apple Pay, Google Pay' : 'Карткою — посилання на оплату надішле менеджер'}</label>
           <label class="radio"><input type="radio" name="pay" value="cod"> Під час отримання</label>
           <label class="radio"><input type="radio" name="pay" value="invoice"> Рахунок для юридичних осіб</label>
         </fieldset>
@@ -654,6 +690,64 @@
         <button type="submit" class="btn btn-primary btn-block">Підтвердити замовлення</button>
         <button type="button" class="btn btn-outline btn-block" data-cart="back">Назад до кошика</button>
       </form>`;
+  }
+
+  /* ---------- Адреса доставки: підказки Нової Пошти ---------- */
+  const ONLINE_PAY = !!(window.NUMIX_CONFIG || {}).onlinePayments && Auth && Auth.mode === 'supabase';
+  const NP = window.NovaPoshta;
+  const ADDRESS_UI = {
+    'np': { label: 'Відділення або поштомат', placeholder: 'Номер або вулиця', hint: 'Підказуємо міста й відділення Нової Пошти.' },
+    'np-courier': { label: 'Адреса: вулиця, будинок, квартира', placeholder: 'вул. Хрещатик, 1, кв. 10', hint: 'Кур’єр зателефонує перед доставкою.' },
+    'up': { label: 'Індекс і адреса', placeholder: '01001, вул. Хрещатик, 1', hint: 'Доставка у відділення Укрпошти за індексом.' }
+  };
+  let npCities = new Map(); // label → ref
+  let npCityRef = null;
+  let npTimer;
+
+  const fillList = (id, values) => {
+    const dl = document.getElementById(id);
+    if (dl) dl.innerHTML = values.map((v) => `<option value="${esc(v)}"></option>`).join('');
+  };
+
+  function updateAddressUi(form) {
+    const mode = form.delivery.value;
+    $('#addressFields').hidden = mode === 'pickup';
+    const ui = ADDRESS_UI[mode];
+    if (!ui) return;
+    $('[data-branch-label]', form).textContent = ui.label;
+    form.branch.placeholder = ui.placeholder;
+    $('[data-np-hint]', form).textContent = ui.hint;
+    const np = mode.startsWith('np') && NP;
+    form.city.setAttribute('list', np ? 'npCities' : '');
+    form.branch.setAttribute('list', mode === 'np' && NP ? 'npBranches' : '');
+  }
+
+  async function npCityInput(form) {
+    const v = form.city.value.trim();
+    npCityRef = npCities.get(v) || null;
+    if (npCityRef) { npBranches(form); return; }
+    try {
+      const list = await NP.cities(v);
+      list.forEach((c) => npCities.set(c.label, c.ref));
+      if (form.city.value.trim() === v) fillList('npCities', list.map((c) => c.label));
+    } catch (e) { console.warn('[Numix] Нова Пошта недоступна:', e.message); }
+  }
+
+  async function npBranches(form) {
+    if (form.delivery.value !== 'np') return;
+    try {
+      if (!npCityRef && form.city.value.trim()) {
+        // Місто збережене в профілі текстом — шукаємо його в довіднику.
+        const name = form.city.value.trim().toLowerCase();
+        const list = await NP.cities(form.city.value);
+        const hit = list.find((c) => c.label.toLowerCase() === name || c.name.toLowerCase() === name) || null;
+        if (hit) { npCityRef = hit.ref; npCities.set(hit.label, hit.ref); }
+      }
+      if (!npCityRef) return;
+      const q = form.branch.value.trim();
+      const list = await NP.warehouses(npCityRef, /^\d+$/.test(q) || q.length >= 2 ? q : '');
+      if (form.branch.value.trim() === q) fillList('npBranches', list);
+    } catch (e) { console.warn('[Numix] Нова Пошта недоступна:', e.message); }
   }
 
   async function submitOrder(form) {
@@ -676,6 +770,7 @@
       email: form.email.value.trim(),
       delivery: labelOf('delivery'),
       payment: labelOf('pay'),
+      payMethod: form.pay.value,
       address: pickup ? '' : [form.city.value.trim(), form.branch.value.trim()].filter(Boolean).join(', ')
     };
 
@@ -707,14 +802,27 @@
     persist();
     cartStep = 'done';
     const live = Auth.mode === 'supabase'; // замовлення збережено в базі
+
+    // Онлайн-оплата: переходимо на сторінку Monobank.
+    let payNote = '';
+    if (draft.payMethod === 'card') {
+      if (ONLINE_PAY) {
+        submit.textContent = 'Переходимо до оплати…';
+        try {
+          const url = await Auth.startPayment(order);
+          if (url) { location.href = url; return; }
+        } catch (e) { toast(e.message); }
+      }
+      payNote = ' Посилання на оплату карткою надішлемо після підтвердження.';
+    }
     $('#drawerTitle').textContent = 'Дякуємо!';
     $('#cartContent').innerHTML = `
       <div class="success">
         <div class="check-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></div>
         <h3 style="margin:0;font-size:22px">Замовлення ${esc(order.id)} прийнято</h3>
         <p style="margin:0;color:var(--muted)">${live
-          ? 'Менеджер зателефонує для підтвердження.'
-          : 'Менеджер зателефонує для підтвердження. Це демо-версія: замовлення нікуди не надсилається.'}</p>
+          ? 'Менеджер зателефонує для підтвердження.' + payNote
+          : 'Менеджер зателефонує для підтвердження.' + payNote + ' Це демо-версія: замовлення нікуди не надсилається.'}</p>
         ${loggedIn() ? '<a class="btn btn-primary" href="account.html#orders">Мої замовлення</a>' : ''}
         <button type="button" class="btn btn-outline" data-cart="close">Продовжити покупки</button>
       </div>`;
@@ -723,7 +831,7 @@
 
   /* ---------- Обробники ---------- */
   function resetFilters() {
-    Object.assign(state, { query: '', yearFrom: null, yearTo: null, priceMin: null, priceMax: null, inStock: false, notOwned: false, onlyFav: false, onlyOwned: false });
+    Object.assign(state, { query: '', series: null, yearFrom: null, yearTo: null, priceMin: null, priceMax: null, inStock: false, notOwned: false, onlyFav: false, onlyOwned: false });
     state.periods.clear();
     state.grades.clear();
     state.metalSel.clear();
@@ -735,14 +843,22 @@
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const { action, id } = el.dataset;
-    if (action === 'open') openProduct(id);
-    else if (action === 'fav') { toggleFav(id); if (productDialog.open) openProduct(id); }
+    if (action === 'open') {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return; // відкрити сторінку в новій вкладці
+      e.preventDefault();
+      openProduct(id);
+    }
+    else if (action === 'fav') { toggleFav(id); if (productDialog.open) openProduct(productDialog.dataset.id); }
     else if (action === 'cart') addToCart(id);
-    else if (action === 'notify') toast('Повідомимо, щойно предмет з’явиться в наявності');
+    else if (action === 'notify') N.openNotify(byId.get(id), () => { if (productDialog.open) openProduct(productDialog.dataset.id); });
     else if (action === 'reset') resetFilters();
   }
 
   document.addEventListener('click', (e) => {
+    const sb = e.target.closest('[data-series-buy]');
+    if (sb) { buySeries(sb.dataset.seriesBuy); return; }
+    const sl = e.target.closest('#productDialog [data-series-link]');
+    if (sl && !(e.ctrlKey || e.metaKey || e.shiftKey)) { e.preventDefault(); openProduct(sl.dataset.seriesLink); return; }
     if (e.target.closest('#results, #productDialog, #compareDialog')) {
       if (e.target.matches('input[type="checkbox"][data-action]')) return; // обробляється в change
       handleItemAction(e);
@@ -762,6 +878,7 @@
   function setCategory(cat) {
     if (cat === state.cat) return;
     state.cat = cat;
+    if (state.series) { state.series = null; history.replaceState(null, '', location.pathname + location.hash); }
     state.periods.clear();
     state.grades.clear();
     state.priceMin = null;
@@ -979,6 +1096,7 @@
     if (key === 'period') state.periods.delete(val);
     else if (key === 'grade') state.grades.delete(val);
     else if (key === 'query') { state.query = ''; $('#search').value = ''; }
+    else if (key === 'series') { state.series = null; history.replaceState(null, '', location.pathname + location.hash); }
     else if (key === 'metal') state.metalSel.delete(val);
     else if (key === 'price') { state.priceMin = null; state.priceMax = null; }
     else if (['yearFrom', 'yearTo'].includes(key)) state[key] = null;
@@ -1030,7 +1148,18 @@
   });
 
   $('#cartContent').addEventListener('change', (e) => {
-    if (e.target.name === 'delivery') $('#addressFields').hidden = e.target.value === 'pickup';
+    const form = e.target.form;
+    if (e.target.name === 'delivery') { updateAddressUi(form); npBranches(form); }
+    if (e.target.name === 'city' && NP) npCityInput(form);
+  });
+  $('#cartContent').addEventListener('input', (e) => {
+    const form = e.target.form;
+    if (!NP || !form || !form.delivery || !form.delivery.value.startsWith('np')) return;
+    if (e.target.name === 'city') { clearTimeout(npTimer); npTimer = setTimeout(() => npCityInput(form), 250); }
+    if (e.target.name === 'branch') { clearTimeout(npTimer); npTimer = setTimeout(() => npBranches(form), 250); }
+  });
+  $('#cartContent').addEventListener('focusin', (e) => {
+    if (e.target.name === 'branch' && NP && !document.getElementById('npBranches').options.length) npBranches(e.target.form);
   });
 
   $('#cartContent').addEventListener('submit', (e) => {
@@ -1048,6 +1177,12 @@
   });
 
   $('#sort').value = state.sort;
+  if (state.query) $('#search').value = state.query;
   renderAll();
+  if (state.series || params.get('cat')) $('#catalog').scrollIntoView({ block: 'start' });
+  if (params.get('payment')) {
+    toast(`Дякуємо! Якщо оплата пройшла, статус замовлення ${params.get('payment').slice(0, 20)} зміниться на «Оплачено» за хвилину.`);
+    history.replaceState(null, '', location.pathname);
+  }
   if (location.hash === '#cart') { history.replaceState(null, '', location.pathname); openCart(); }
 })();

@@ -22,12 +22,19 @@ create table if not exists public.products (
   edge        text not null default '—',
   description text not null default '',
   hue         integer,                                      -- відтінок умовного зображення банкноти
-  image       text,                                         -- посилання на фото (необов’язково)
+  image       text,                                         -- фото аверсу (необов’язково)
+  image_back  text,                                         -- фото реверсу (необов’язково)
+  series      text,                                         -- назва серії: «Флора і фауна» тощо
   active      boolean not null default true,                -- false — сховати з каталогу
   sort        integer not null default 0,                   -- порядок «Спершу нові»
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+
+-- Для баз, створених попередньою версією скрипта
+alter table public.products add column if not exists image_back text;
+alter table public.products add column if not exists series text;
+create index if not exists products_series_idx on public.products (series) where series is not null;
 
 alter table public.products enable row level security;
 
@@ -90,10 +97,17 @@ create table if not exists public.orders (
   email      text,
   delivery   text not null,
   payment    text not null,
+  pay_method text not null default 'card' check (pay_method in ('card', 'cod', 'invoice')),
+  invoice_id text,                    -- рахунок Monobank (онлайн-оплата)
+  paid_at    timestamptz,
   address    text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.orders add column if not exists pay_method text not null default 'card';
+alter table public.orders add column if not exists invoice_id text;
+alter table public.orders add column if not exists paid_at timestamptz;
 
 create index if not exists orders_user_idx on public.orders (user_id, created_at desc);
 
@@ -113,14 +127,16 @@ create trigger orders_touch before update on public.orders
 -- ---------- Оформлення замовлення ----------
 -- Ціни й залишки беруться з бази, а не з браузера, тож підробити суму неможливо.
 -- Працює і для гостей, і для користувачів (тоді замовлення прив’язується до акаунта).
+drop function if exists public.place_order(jsonb, text, text, text, text, text, text);
 create or replace function public.place_order(
-  p_items    jsonb,   -- [{ "id": "c01", "qty": 2 }, …]
-  p_name     text,
-  p_phone    text,
-  p_email    text,
-  p_delivery text,
-  p_payment  text,
-  p_address  text
+  p_items      jsonb,   -- [{ "id": "c01", "qty": 2 }, …]
+  p_name       text,
+  p_phone      text,
+  p_email      text,
+  p_delivery   text,
+  p_payment    text,    -- підпис способу оплати для людини
+  p_address    text,
+  p_pay_method text default 'card'   -- card | cod | invoice
 ) returns public.orders
 language plpgsql
 security definer
@@ -148,6 +164,9 @@ begin
      or length(coalesce(p_delivery, '')) > 100 or length(coalesce(p_payment, '')) > 100 then
     raise exception 'Задовгі дані у формі';
   end if;
+  if coalesce(p_pay_method, 'card') not in ('card', 'cod', 'invoice') then
+    raise exception 'Невідомий спосіб оплати';
+  end if;
 
   for v_line in select * from jsonb_array_elements(p_items) loop
     v_qty := (v_line ->> 'qty')::integer;
@@ -171,13 +190,119 @@ begin
     v_total := v_total + v_prod.price * v_qty;
   end loop;
 
-  insert into public.orders (user_id, items, total, name, phone, email, delivery, payment, address)
+  insert into public.orders (user_id, items, total, name, phone, email, delivery, payment, pay_method, address)
   values (auth.uid(), v_lines, v_total, trim(p_name), trim(p_phone), nullif(trim(p_email), ''),
-          coalesce(p_delivery, ''), coalesce(p_payment, ''), coalesce(trim(p_address), ''))
+          coalesce(p_delivery, ''), coalesce(p_payment, ''), coalesce(p_pay_method, 'card'), coalesce(trim(p_address), ''))
   returning * into v_order;
 
   return v_order;
 end $$;
 
-revoke all on function public.place_order(jsonb, text, text, text, text, text, text) from public;
-grant execute on function public.place_order(jsonb, text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.place_order(jsonb, text, text, text, text, text, text, text) from public;
+grant execute on function public.place_order(jsonb, text, text, text, text, text, text, text) to anon, authenticated;
+
+
+-- ---------- «Повідомити, коли з’явиться» ----------
+create table if not exists public.stock_alerts (
+  id          bigint generated always as identity primary key,
+  product_id  text not null references public.products (id) on delete cascade,
+  contact     text not null check (length(contact) between 5 and 200),   -- пошта або +380…
+  user_id     uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  notified_at timestamptz,                                               -- коли повідомили
+  unique (product_id, contact)
+);
+
+alter table public.stock_alerts enable row level security;
+
+-- Підписатися може будь-хто (і гість), але читати список — лише адміністратор у панелі.
+drop policy if exists "Підписка на надходження" on public.stock_alerts;
+create policy "Підписка на надходження" on public.stock_alerts
+  for insert to anon, authenticated
+  with check (
+    notified_at is null
+    and (user_id is null or user_id = auth.uid())
+    and (contact ~ '^[^@\s]+@[^@\s]+\.[^@\s]{2,}$' or contact ~ '^\+380\d{9}$')
+  );
+
+-- Кому вже можна писати: товар з’явився, а повідомлення ще не надсилали.
+-- Table Editor → stock_alerts_ready. Після розсилки проставте notified_at у stock_alerts.
+create or replace view public.stock_alerts_ready
+with (security_invoker = true) as
+  select a.id, a.contact, a.created_at, p.id as product_id, p.name, p.price, p.stock
+  from public.stock_alerts a
+  join public.products p on p.id = a.product_id
+  where a.notified_at is null and p.stock > 0 and p.active;
+revoke all on public.stock_alerts_ready from anon, authenticated;
+
+
+-- ---------- Відгуки з фото ----------
+create table if not exists public.reviews (
+  id          uuid primary key default gen_random_uuid(),
+  product_id  text not null references public.products (id) on delete cascade,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  author_name text not null check (length(author_name) between 1 and 80),
+  rating      smallint not null check (rating between 1 and 5),
+  body        text not null check (length(body) between 10 and 2000),
+  photos      text[] not null default '{}' check (cardinality(photos) <= 3),   -- шляхи в Storage
+  status      text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  verified    boolean not null default false,   -- автор купував цей товар у нас
+  created_at  timestamptz not null default now(),
+  unique (product_id, user_id)                  -- один відгук на товар від людини
+);
+
+create index if not exists reviews_product_idx on public.reviews (product_id, created_at desc);
+
+alter table public.reviews enable row level security;
+
+-- Усі бачать схвалені відгуки, автор — ще й свій, поки він на модерації.
+drop policy if exists "Відгуки: читання" on public.reviews;
+create policy "Відгуки: читання" on public.reviews
+  for select to anon, authenticated
+  using (status = 'approved' or user_id = auth.uid());
+
+-- Писати можуть лише зареєстровані; статус і позначку «купив» ставить база, а не браузер.
+drop policy if exists "Відгуки: додавання" on public.reviews;
+create policy "Відгуки: додавання" on public.reviews
+  for insert to authenticated
+  with check (user_id = auth.uid());
+-- Політик на update/delete немає: модерує адміністратор у панелі (status → approved / rejected).
+
+create or replace function public.reviews_before_insert() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  new.user_id  := auth.uid();
+  new.status   := 'pending';
+  new.verified := exists (
+    select 1 from public.orders o
+    where o.user_id = auth.uid()
+      and o.status <> 'cancelled'
+      and o.items @> jsonb_build_array(jsonb_build_object('id', new.product_id))
+  );
+  -- Фото — лише з власної папки користувача в Storage.
+  if exists (select 1 from unnest(new.photos) p where p not like auth.uid()::text || '/%') then
+    raise exception 'Невірний шлях до фото';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists reviews_guard on public.reviews;
+create trigger reviews_guard before insert on public.reviews
+  for each row execute function public.reviews_before_insert();
+
+
+-- ---------- Сховище фото до відгуків ----------
+-- Публічний бакет: фото схвалених відгуків бачать усі. До 5 МБ, лише зображення.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('review-photos', 'review-photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = excluded.public,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+-- Завантажувати можна лише у свою папку: review-photos/<user id>/…
+drop policy if exists "Фото відгуків: завантаження у свою папку" on storage.objects;
+create policy "Фото відгуків: завантаження у свою папку" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'review-photos' and (storage.foldername(name))[1] = auth.uid()::text);
