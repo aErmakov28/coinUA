@@ -1180,8 +1180,11 @@ a.card-media { text-decoration: none; }
   .review-head { grid-template-columns: auto 1fr; }
   .review-head .stars { grid-column: 1 / -1; }
   .related-media { height: 120px; }
-  .dialog-head { flex-wrap: wrap; }
+  /* Перенос лише в картці товару (там крихти + кнопка «Сторінка товару»); у решти вікон хрестик лишається поруч із заголовком */
+  #productBody .dialog-head { flex-wrap: wrap; }
   .dialog-head-actions { margin-left: auto; }
+  .dialog-head h2 { min-width: 0; font-size: 22px; line-height: 1.15; }
+  .dialog-head .icon-btn { flex: none; }
   .footer-nav { order: 3; width: 100%; }
   .lb-view .coin { width: 80vmin; height: 80vmin; }
 }
